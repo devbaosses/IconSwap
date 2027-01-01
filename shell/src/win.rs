@@ -1,4 +1,3 @@
-// Funciones de Windows que usan el componente y el anfitrion
 #![allow(non_snake_case, non_camel_case_types, dead_code, clippy::upper_case_acronyms)]
 use std::ffi::c_void;
 
@@ -97,7 +96,6 @@ extern "system" {
     pub fn NtQuerySystemInformation(cls: u32, info: *mut c_void, len: u32, ret: *mut u32) -> i32;
 }
 
-/// Cadena terminada en cero para la API de Windows
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
@@ -111,8 +109,8 @@ pub fn mutex_exists(name: &str) -> bool {
     }
 }
 
-// Nombres compartidos con IconSwap (C#)
-pub const TRAY_ACTIVE_MUTEX: &str = "Local\\IconSwapTrayMod";   // bandeja instantanea activa (componente o mod de Windhawk)
-pub const SHELL_LOADED_MUTEX: &str = "Local\\IconSwapShell";    // el componente esta cargado en el Explorador
-pub const REFRESH_MSG: &str = "IconSwapTrayRefresh";            // reenviar los iconos de bandeja con la configuracion nueva
-pub const UNLOAD_MSG: &str = "IconSwapShellUnload";             // el componente se descarga del Explorador
+// Names shared with the C# side
+pub const TRAY_ACTIVE_MUTEX: &str = "Local\\IconSwapTrayMod";
+pub const SHELL_LOADED_MUTEX: &str = "Local\\IconSwapShell";
+pub const REFRESH_MSG: &str = "IconSwapTrayRefresh";
+pub const UNLOAD_MSG: &str = "IconSwapShellUnload";

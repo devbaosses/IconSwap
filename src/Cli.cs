@@ -1,4 +1,3 @@
-// iconswap-cli.exe - version por comandos de IconSwap
 using System;
 using System.Collections.Generic;
 using System.IO;

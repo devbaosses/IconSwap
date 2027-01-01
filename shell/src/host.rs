@@ -1,6 +1,4 @@
-// IconSwapHost.exe: carga IconSwapShell.dll en el Explorador y la vuelve a cargar si el Explorador se reinicia.
-// Cada 5 s mira si la bandeja sigue con el componente (dos llamadas baratas, sin abrir ningun proceso).
-// Se cierra solo, y descarga el componente, cuando ya no quedan programas con icono cambiado.
+// Loads IconSwapShell.dll into Explorer, reloads it after Explorer restarts and unloads it when nothing is left.
 #![windows_subsystem = "windows"]
 #[path = "win.rs"]
 mod win;
@@ -16,7 +14,7 @@ fn config_has_apps() -> bool {
     std::fs::read_to_string(path).map_or(false, |t| t.lines().any(|l| l.starts_with("app|")))
 }
 
-// Pone un gancho en el hilo de la bandeja, espera a que corra una vez y lo quita (la DLL se queda cargada sola)
+// The DLL pins itself, so the hook can go after one run
 fn load_into(tray: HWND, dll: &[u16]) {
     unsafe {
         let tid = GetWindowThreadProcessId(tray, std::ptr::null_mut());
@@ -47,7 +45,6 @@ fn main() {
         let (mut last_tray, mut idle) = (0, 0);
         for tick in 0u32.. {
             let tray = tray_window();
-            // Explorador nuevo (sin el componente), bandeja recreada, o nadie manejando la bandeja (se quito el mod de Windhawk)
             if tray != 0 && (tray != last_tray || !mutex_exists(SHELL_LOADED_MUTEX) || !mutex_exists(TRAY_ACTIVE_MUTEX)) {
                 load_into(tray, &dll);
                 last_tray = tray;

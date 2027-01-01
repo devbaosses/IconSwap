@@ -3,7 +3,7 @@ name = "iconswap-shell"
 version = "1.0.0"
 edition = "2021"
 
-# Sin dependencias: solo funciones de Windows declaradas a mano (src/win.rs)
+# No crates: the Windows API is declared by hand in src/win.rs
 
 [lib]
 name = "IconSwapShell"

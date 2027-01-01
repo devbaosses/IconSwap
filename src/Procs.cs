@@ -1,7 +1,5 @@
-﻿// Que proceso(s) corren realmente detras de un acceso directo (lanzadores: Riot, Steam, Epic, Squirrel...)
-// Formato "spec": elementos separados por ';'  ->  "Nombre" (sin .exe)  o  "dir:C:\carpeta\del\juego"
-// IMPORTANTE (anti-cheat): nunca se abre un handle a los procesos; la ruta se obtiene con
-// NtQuerySystemInformation(SystemProcessIdInformation), igual que el Administrador de tareas.
+﻿// Never opens a handle to a process (anti-cheat): paths come from NtQuerySystemInformation.
+// Spec: ';'-separated process names (no .exe) or dir:C:\game\folder\
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -15,7 +13,6 @@ namespace IconSwap
 {
     static class ProcSpec
     {
-        // Acceso directo -> spec
         static readonly Dictionary<string, string> RiotProducts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
             { "valorant", "VALORANT-Win64-Shipping;VALORANT" },
             { "league_of_legends", "League of Legends;LeagueClient;LeagueClientUx" },
@@ -28,7 +25,7 @@ namespace IconSwap
         {
             if (s.Kind == "url") return FromUrl(s.Target);
             if (s.Kind != "lnk" || string.IsNullOrEmpty(s.Target) || !s.Target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return null;
-            if (Shortcut.IsWindowsFile(s.Target)) return null; // nunca procesos de Windows
+            if (Shortcut.IsWindowsFile(s.Target)) return null;
             string exe = Path.GetFileNameWithoutExtension(s.Target), args = s.Args ?? "";
 
             var squirrel = SquirrelExe(args);
@@ -37,7 +34,7 @@ namespace IconSwap
             if (exe.Equals("RiotClientServices", StringComparison.OrdinalIgnoreCase))
             {
                 var m = Regex.Match(args, "--launch-product=([\\w\\-]+)", RegexOptions.IgnoreCase);
-                if (!m.Success) return "RiotClientServices;Riot Client"; // el propio Riot Client: servicio (bandeja) + interfaz Electron (ventana)
+                if (!m.Success) return "RiotClientServices;Riot Client"; // service = tray, Electron UI = window
                 string spec; return RiotProducts.TryGetValue(m.Groups[1].Value, out spec) ? spec : null;
             }
             if (exe.Equals("steam", StringComparison.OrdinalIgnoreCase))
@@ -46,12 +43,11 @@ namespace IconSwap
                 if (!m.Success) return exe;
                 var dir = SteamGameDir(m.Groups[1].Value); return dir != null ? "dir:" + dir : null;
             }
-            // Otro lanzador con argumentos: no sabemos que abre -> no tocar el lanzador
             if (Launchers.Contains(exe) && args.Trim() != "") return null;
             return exe;
         }
 
-        // Update.exe --processStart X.exe (Squirrel: Discord, etc.) -> "X.exe", o null
+        // Squirrel (Discord): Update.exe --processStart X.exe
         static readonly Regex Squirrel = new Regex("--processStart\\s+\"?([^\"\\s]+\\.exe)", RegexOptions.IgnoreCase);
         public static string SquirrelExe(string args)
         {
@@ -126,7 +122,6 @@ namespace IconSwap
             var l = items.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             return l.Count == 0 ? null : string.Join(";", l);
         }
-        // Quita procesos de Windows / prohibidos
         public static string Clean(string spec)
         {
             return Join(Items(spec).Select(x => x.StartsWith("dir:", StringComparison.OrdinalIgnoreCase) ? x : (x.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? x.Substring(0, x.Length - 4) : x))
@@ -141,9 +136,7 @@ namespace IconSwap
                 ? "whatever runs in " + Path.GetFileName(x.Substring(4).TrimEnd('\\')) : x + ".exe"));
         }
 
-        // Procesos en ejecucion que cumplen el spec (sin abrir handles).
-        // Una sola foto de los procesos por segundo: el vigilante y la lista preguntan por muchos programas seguidos,
-        // y cada Process.GetProcessesByName recorre TODOS los procesos del PC.
+        // One snapshot per second: GetProcessesByName walks every process on each call
         static readonly object snapLock = new object();
         static List<KeyValuePair<uint, string>> snapshot;
         static int snapTick;
@@ -188,7 +181,6 @@ namespace IconSwap
             return set;
         }
 
-        // Ruta del ejecutable sin abrir el proceso
         [StructLayout(LayoutKind.Sequential)] struct UNICODE_STRING { public ushort Length, MaximumLength; public IntPtr Buffer; }
         [StructLayout(LayoutKind.Sequential)] struct SYSTEM_PROCESS_ID_INFORMATION { public IntPtr ProcessId; public UNICODE_STRING ImageName; }
         [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int cls, ref SYSTEM_PROCESS_ID_INFORMATION info, int len, out int ret);

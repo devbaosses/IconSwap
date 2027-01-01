@@ -1,9 +1,5 @@
-// IconSwapShell.dll: corre dentro del Explorador (explorer.exe) y cambia los iconos de bandeja.
-//
-// Cuando un programa llama Shell_NotifyIcon, shell32 manda a la ventana Shell_TrayWnd un WM_COPYDATA
-// (dwData = 1) con { DWORD firma; DWORD mensaje; NOTIFYICONDATA32 nid; ... }. Este componente subclasea
-// Shell_TrayWnd y cambia el hIcon dentro de ese mensaje real (nunca lo fabrica: en Windows 11 mide 1484 bytes
-// y Windows valida la cola). Lo carga IconSwapHost.exe con SetWindowsHookEx; no se toca ningun otro proceso.
+// Subclasses Shell_TrayWnd and swaps hIcon inside the real tray WM_COPYDATA.
+// Never build that message by hand: on Windows 11 it's 1484 bytes and Windows checks the tail.
 #![allow(non_snake_case)]
 mod win;
 
@@ -15,7 +11,7 @@ use std::time::SystemTime;
 use win::*;
 
 const TRAY_SIGNATURE: u32 = 0x3475_3423;
-const NID: usize = 8; // offset de NOTIFYICONDATA32: { cbSize; hWnd; uID; uFlags; uCallbackMessage; hIcon; ... guidItem @936 }
+const NID: usize = 8; // NOTIFYICONDATA32: { cbSize; hWnd; uID; uFlags; uCallbackMessage; hIcon; ... guidItem @936 }
 const MIN_SIZE: usize = NID + 6 * 4;
 const GUID_OFFSET: usize = NID + 936;
 const NIM_ADD: u32 = 0;
@@ -25,23 +21,22 @@ const NIF_ICON: u32 = 2;
 const NIF_GUID: u32 = 0x20;
 
 struct Rule {
-    names: Vec<String>, // minusculas, sin .exe
-    dirs: Vec<String>,  // minusculas, con \ al final
+    names: Vec<String>, // lowercase, no .exe
+    dirs: Vec<String>,  // lowercase, trailing \
     icon: String,
     keep_states: bool,
 }
 
-// Una por icono de bandeja (hWnd+uID o GUID)
 #[derive(Default)]
 struct Slot {
-    last_msg: Vec<u8>, // ultimo mensaje real del programa (para reenviarlo al cambiar la configuracion)
+    last_msg: Vec<u8>,
     wparam: WPARAM,
-    last_app_icon: HICON, // copia del ultimo icono del programa (para restaurar)
+    last_app_icon: HICON,
     last_app_hash: u64,
-    base: u64, // hash del icono normal del programa (el primero que se vio)
+    base: u64, // hash of the app's normal icon (first one seen)
     w: i32,
     h: i32,
-    replaced: bool, // mostrando nuestro icono
+    replaced: bool,
 }
 
 #[derive(Default)]
@@ -50,15 +45,15 @@ struct State {
     config_time: Option<SystemTime>,
     last_check: u32,
     rules: Vec<Rule>,
-    icons: HashMap<String, (HICON, u64)>, // ruta|tamano -> nuestro icono + su hash (no se destruyen: el Explorador puede seguir usandolos)
+    icons: HashMap<String, (HICON, u64)>, // never destroyed: Explorer may still use them
     slots: HashMap<String, Slot>,
-    paths: HashMap<u32, (u32, String)>, // pid -> (tick, ruta del exe en minusculas), 30 s
-    drives: Vec<(String, String)>,      // \Device\HarddiskVolumeX -> C:
+    paths: HashMap<u32, (u32, String)>,
+    drives: Vec<(String, String)>,
 }
 
 static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| Mutex::new(State::default()));
 static TRAY: AtomicIsize = AtomicIsize::new(0);
-static ACTIVE: AtomicBool = AtomicBool::new(false); // cambiando iconos (false: el mod de Windhawk ya lo hace)
+static ACTIVE: AtomicBool = AtomicBool::new(false); // false while the old Windhawk mod handles the tray
 static ACTIVE_MUTEX: AtomicIsize = AtomicIsize::new(0);
 static LOADED_MUTEX: AtomicIsize = AtomicIsize::new(0);
 static REFRESH: AtomicU32 = AtomicU32::new(0);
@@ -83,7 +78,7 @@ impl State {
             return;
         };
         if self.config_time == Some(time) { return; }
-        let Ok(text) = std::fs::read_to_string(&self.config_path) else { return }; // se esta reemplazando: reintentar despues
+        let Ok(text) = std::fs::read_to_string(&self.config_path) else { return }; // being replaced: retry later
         self.config_time = Some(time);
         self.rules = text.lines().filter_map(parse_rule).collect();
     }
@@ -94,7 +89,6 @@ impl State {
             ProcessId: pid as isize,
             ImageName: UNICODE_STRING { Length: 0, MaximumLength: (buf.len() * 2) as u16, Buffer: buf.as_mut_ptr() },
         };
-        // SystemProcessIdInformation: la ruta sin abrir el proceso (como el Administrador de tareas)
         let size = std::mem::size_of::<SYSTEM_PROCESS_ID_INFORMATION>() as u32;
         if unsafe { NtQuerySystemInformation(0x58, &mut info as *mut _ as *mut _, size, std::ptr::null_mut()) } != 0 {
             return String::new();
@@ -129,7 +123,6 @@ impl State {
         self.rules.iter().position(|r| r.names.iter().any(|n| n == file) || r.dirs.iter().any(|d| path.starts_with(d.as_str())))
     }
 
-    // Nuestro icono a ese tamano, cargado y con su hash calculado una sola vez
     fn custom_icon(&mut self, rule: usize, cx: i32, cy: i32) -> Option<(HICON, u64)> {
         let path = &self.rules[rule].icon;
         let key = format!("{}|{}x{}", path, cx, cy);
@@ -148,7 +141,7 @@ impl State {
     }
 }
 
-// "app|Nombre|spec|icono|keep=1"  (spec: "Nombre;Otro;dir:C:\juego\")
+// app|Name|spec|icon|keep=1  (spec: Name;Other;dir:C:\game\)
 fn parse_rule(line: &str) -> Option<Rule> {
     let f: Vec<&str> = line.trim_end_matches('\r').split('|').collect();
     if f.len() < 4 || f[0] != "app" || f[2].is_empty() || f[3].is_empty() { return None; }
@@ -179,7 +172,6 @@ fn drive_map() -> Vec<(String, String)> {
     out
 }
 
-// Hash de los pixeles del icono + su tamano real
 fn icon_hash(icon: HICON) -> (u64, i32, i32) {
     unsafe {
         let mut ii: ICONINFO = std::mem::zeroed();
@@ -219,7 +211,6 @@ fn slot_key(d: &[u8], flags: u32) -> String {
     }
 }
 
-// Que icono debe recibir el Explorador. None = dejar el mensaje tal cual.
 fn replacement(d: &[u8]) -> Option<HICON> {
     let mut st = state();
     let message = u32_at(d, 4);
@@ -237,10 +228,10 @@ fn replacement(d: &[u8]) -> Option<HICON> {
     if w <= 0 || h <= 0 { w = unsafe { GetSystemMetrics(49 /*SM_CXSMICON*/) }; h = w; }
     let rule = st.rule_for_window(owner);
     let custom = rule.and_then(|r| st.custom_icon(r, w, h));
-    if matches!(custom, Some((_, ch)) if ch == hash) { return None; } // nuestro propio icono (de IconSwap o reenviado aqui)
+    if matches!(custom, Some((_, ch)) if ch == hash) { return None; }
     let keep = rule.map_or(true, |r| st.rules[r].keep_states);
 
-    // Guardar el mensaje real y el icono del programa: algunos (Riot Vanguard) solo lo mandan una vez
+    // some apps (Riot Vanguard) only send it once
     let s = st.slots.entry(key).or_default();
     s.last_msg = d.to_vec();
     s.wparam = owner as WPARAM;
@@ -250,13 +241,11 @@ fn replacement(d: &[u8]) -> Option<HICON> {
     s.w = w;
     s.h = h;
     if s.base == 0 { s.base = hash; }
-    // keep_states: un icono distinto al normal es un estado (llamada, mensajes...): mostrar el original
+    // a different icon is a state (call, unread): show it
     s.replaced = custom.is_some() && !(keep && hash != s.base);
     if s.replaced { custom.map(|c| c.0) } else { None }
 }
 
-// IconSwap avisa que cambio la configuracion: reenviar cada icono conocido (con el mensaje real del programa)
-// con el icono nuevo, o con el original si se restauro.
 fn refresh(tray: HWND) {
     let mut out: Vec<(Vec<u8>, WPARAM)> = vec![];
     {
@@ -304,7 +293,7 @@ unsafe extern "system" fn tray_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM, _id
         detach();
         return 1;
     }
-    if !ACTIVE.load(SeqCst) { return DefSubclassProc(h, msg, w, l); } // el mod de Windhawk maneja la bandeja
+    if !ACTIVE.load(SeqCst) { return DefSubclassProc(h, msg, w, l); }
     if msg == WM_COPYDATA && l != 0 {
         let cds = &*(l as *const COPYDATASTRUCT);
         let size = cds.cbData as usize;
@@ -323,7 +312,7 @@ unsafe extern "system" fn tray_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM, _id
     DefSubclassProc(h, msg, w, l)
 }
 
-// Engancha la ventana de bandeja (llamar desde el hilo de esa ventana). Solo cambia iconos con ACTIVE.
+// Call from the tray window's thread
 fn attach(tray: HWND, config_path: String) -> bool {
     unsafe {
         REFRESH.store(RegisterWindowMessageW(wide(REFRESH_MSG).as_ptr()), SeqCst);
@@ -350,7 +339,7 @@ fn detach() {
         for s in st.slots.values() { if s.last_app_icon != 0 { DestroyIcon(s.last_app_icon); } }
         st.slots.clear();
         drop(st);
-        // Salir del Explorador: un hilo aparte espera a que tray_proc termine y libera la DLL
+        // tray_proc may still be running: free the DLL from another thread
         let mut module: HMODULE = 0;
         if GetModuleHandleExW(4 /*FROM_ADDRESS*/ | 2 /*UNCHANGED_REFCOUNT*/, tray_proc as *const u16, &mut module) != 0 {
             CreateThread(std::ptr::null(), 0, unload_thread, module as *mut _, 0, std::ptr::null_mut());
@@ -363,27 +352,25 @@ unsafe extern "system" fn unload_thread(module: *mut std::ffi::c_void) -> u32 {
     FreeLibraryAndExitThread(module as HMODULE, 0)
 }
 
-/// Gancho WH_GETMESSAGE que pone IconSwapHost.exe en el hilo de Shell_TrayWnd. Corre ya dentro del Explorador,
-/// en el hilo correcto: engancha la bandeja y la activa si nadie mas la maneja.
+/// WH_GETMESSAGE hook set by IconSwapHost.exe; runs inside Explorer on the tray thread.
 #[no_mangle]
 pub unsafe extern "system" fn IconSwapHook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
     let _ = catch_unwind(|| {
         let tray = FindWindowW(wide("Shell_TrayWnd").as_ptr(), std::ptr::null());
         if tray == 0 || GetWindowThreadProcessId(tray, std::ptr::null_mut()) != GetCurrentThreadId() { return; }
         if LOADED_MUTEX.load(SeqCst) == 0 {
-            // Quedarse cargado aunque IconSwapHost quite el gancho
+            // stay loaded after the host removes the hook
             let mut module: HMODULE = 0;
             GetModuleHandleExW(4 /*FROM_ADDRESS*/, IconSwapHook as *const u16, &mut module);
             LOADED_MUTEX.store(CreateMutexW(std::ptr::null(), 0, wide(SHELL_LOADED_MUTEX).as_ptr()), SeqCst);
         }
         if tray != TRAY.load(SeqCst) {
             let old = TRAY.swap(0, SeqCst);
-            if old != 0 { RemoveWindowSubclass(old, tray_proc, 1); } // la bandeja se recreo
+            if old != 0 { RemoveWindowSubclass(old, tray_proc, 1); }
             attach(tray, std::env::var("LOCALAPPDATA").unwrap_or_default() + "\\IconSwap\\config.txt");
         }
-        // Si el mod de Windhawk ya maneja la bandeja, no pisarlo; si se quito, tomarla
         if TRAY.load(SeqCst) != 0 && !ACTIVE.load(SeqCst) && !mutex_exists(TRAY_ACTIVE_MUTEX) {
-            // IconSwap ve este mutex y deja que la bandeja la maneje el Explorador
+            // tells the watcher to leave the tray alone
             ACTIVE_MUTEX.store(CreateMutexW(std::ptr::null(), 0, wide(TRAY_ACTIVE_MUTEX).as_ptr()), SeqCst);
             ACTIVE.store(true, SeqCst);
         }
@@ -391,7 +378,7 @@ pub unsafe extern "system" fn IconSwapHook(code: i32, w: WPARAM, l: LPARAM) -> L
     CallNextHookEx(0, code, w, l)
 }
 
-/// Solo para shelltest.exe: engancha una ventana cualquiera con otra configuracion, sin mutex.
+/// shelltest.exe only
 #[no_mangle]
 pub unsafe extern "system" fn IconSwapAttachForTest(hwnd: HWND, config: *const u16) -> BOOL {
     let len = (0..).take_while(|&i| *config.add(i) != 0).count();

@@ -1,15 +1,6 @@
-# Compiled files: built by build.bat and published as release downloads
+# Built by build.bat
 *.exe
 *.dll
-*.pdb
-*.rsp
-
-# Rust build output
 shell/target/
 
-# Local Claude Code settings
 .claude/
-
-# Backups and temp files
-*.bak
-*.tmp

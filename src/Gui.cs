@@ -1,5 +1,4 @@
-﻿// IconSwap.exe - interfaz grafica minimalista en negro
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -19,7 +18,7 @@ namespace IconSwap
             Sel = Color.FromArgb(36, 36, 36), Line = Color.FromArgb(44, 44, 44), Text = Color.FromArgb(236, 236, 236),
             Sub = Color.FromArgb(132, 132, 132), Dim = Color.FromArgb(82, 82, 82),
             Ok = Color.FromArgb(94, 214, 142), Warn = Color.FromArgb(232, 182, 80), Err = Color.FromArgb(242, 92, 92);
-        public static float S = 1f; // escala DPI
+        public static float S = 1f; // DPI scale
 
         static string family;
         public static Font F(float size, FontStyle st = FontStyle.Regular)
@@ -46,8 +45,8 @@ namespace IconSwap
         {
             try
             {
-                int on = 1; DwmSetWindowAttribute(f.Handle, 20, ref on, 4);           // barra de titulo oscura
-                int cap = ColorTranslator.ToWin32(Bg); DwmSetWindowAttribute(f.Handle, 35, ref cap, 4); // mismo negro que el fondo (Win11)
+                int on = 1; DwmSetWindowAttribute(f.Handle, 20, ref on, 4);           // dark title bar
+                int cap = ColorTranslator.ToWin32(Bg); DwmSetWindowAttribute(f.Handle, 35, ref cap, 4); // Win11 caption color
                 int txt = ColorTranslator.ToWin32(Text); DwmSetWindowAttribute(f.Handle, 36, ref txt, 4);
                 int border = ColorTranslator.ToWin32(Line); DwmSetWindowAttribute(f.Handle, 34, ref border, 4);
             }
@@ -67,7 +66,6 @@ namespace IconSwap
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SHGetFileInfo(string path, uint attr, ref SHFILEINFO fi, uint size, uint flags);
         [DllImport("shell32.dll", EntryPoint = "SHGetFileInfoW")] static extern IntPtr SHGetFileInfo(IntPtr pidl, uint attr, ref SHFILEINFO fi, uint size, uint flags);
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHParseDisplayName(string name, IntPtr bc, out IntPtr pidl, uint sfgao, out uint attrs);
-        // Rutas normales o del shell (shell:AppsFolder\ID para apps de la Store)
         public static IntPtr ShellIcon(string path)
         {
             var fi = new SHFILEINFO();
@@ -122,7 +120,6 @@ namespace IconSwap
             var g = e.Graphics; g.Clear(BackColor); g.SmoothingMode = SmoothingMode.AntiAlias;
             using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), Theme.P(9)))
             using (var b = new SolidBrush(Theme.Surface)) g.FillPath(b, p);
-            // lupa
             float cx = Theme.P(18), cy = Height / 2f - Theme.P(1), rad = Theme.P(5);
             using (var pen = new Pen(Theme.Sub, Theme.P(1.6f))) { g.DrawEllipse(pen, cx - rad, cy - rad, rad * 2, rad * 2); g.DrawLine(pen, cx + rad * 0.7f, cy + rad * 0.7f, cx + rad * 1.6f, cy + rad * 1.6f); }
         }
@@ -375,7 +372,6 @@ namespace IconSwap
         }
     }
 
-    // Vista previa: como se vera en cada lugar
     class PreviewStrip : Control
     {
         readonly List<int> sizes;
@@ -439,7 +435,6 @@ namespace IconSwap
         }
     }
 
-    // Elegir proceso (para lanzadores o programas raros)
     class ProcessPicker : DarkDialog
     {
         class Item { public string Name, Title; public bool Window; public override string ToString() { return Name; } }
@@ -504,7 +499,6 @@ namespace IconSwap
 
         protected override void Dispose(bool disposing) { if (disposing) { fItem.Dispose(); fTitle.Dispose(); } base.Dispose(disposing); }
 
-        // Procesos permitidos: primero los que tienen ventana (con su titulo), luego el resto
         static List<Item> Collect()
         {
             int me = Process.GetCurrentProcess().Id;
@@ -673,7 +667,6 @@ namespace IconSwap
         }
         protected override void OnShown(EventArgs e) { base.OnShown(e); LoadPrograms(null); list.Focus(); }
 
-        // Escribir en cualquier parte busca
         protected override void OnKeyPress(KeyPressEventArgs e)
         {
             if (!search.Focused && !char.IsControl(e.KeyChar) && !busy) { search.Focus(); search.Text += e.KeyChar; search.SelectionStart = search.Text.Length; e.Handled = true; }
@@ -817,7 +810,7 @@ namespace IconSwap
                 {
                     Busy(false, null);
                     if (err != null) SetStatus("Error: " + err.Message, Theme.Err);
-                    else if (warn != null) SetStatus(warn, Theme.Warn); // p. ej. app de la Store sin permisos de administrador
+                    else if (warn != null) SetStatus(warn, Theme.Warn);
                     else SetStatus("✓  " + name + " is back to its original icon", Theme.Ok);
                     LoadPrograms(name);
                 }));

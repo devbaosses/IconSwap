@@ -1,4 +1,3 @@
-// Base compartida por los 3 .exe: Win32, accesos directos, configuracion, validador de .ico y cambio de iconos en vivo
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -74,7 +73,7 @@ namespace IconSwap
             return cur;
         }
 
-        // IntPtr.Zero en ambos: la ventana vuelve al icono de su clase
+        // Zero resets the window to its class icon
         public static void SetWindowIcon(IntPtr w, IntPtr small, IntPtr big)
         {
             IntPtr r;
@@ -82,7 +81,6 @@ namespace IconSwap
             SendMessageTimeout(w, WM_SETICON, new IntPtr(1), big, SMTO_ABORTIFHUNG, 300, out r);
         }
 
-        // Ventana con boton en la barra de tareas. allowOwned: tambien las ventanas con dueno que piden boton (WS_EX_APPWINDOW)
         public static bool IsAppWindow(IntPtr w, bool allowOwned)
         {
             if (!IsWindowVisible(w)) return false;
@@ -100,8 +98,7 @@ namespace IconSwap
             const int SHCNE_UPDATEITEM = 0x2000, SHCNE_ATTRIBUTES = 0x800; const uint SHCNF_IDLIST = 0, SHCNF_PATHW = 5, SHCNF_FLUSH = 0x1000;
             var p = Marshal.StringToHGlobalUni(path);
             try { SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSH, p, IntPtr.Zero); } finally { Marshal.FreeHGlobal(p); }
-            // Los anclados de la barra de tareas no se enteran con la ruta: hace falta el aviso con ID list
-            // (comprobado con Steam anclado: solo con la ruta seguia el icono viejo hasta reiniciar el Explorador)
+            // Pinned taskbar items only notice the ID list version, not the path
             var pidl = ILCreateFromPathW(path);
             if (pidl == IntPtr.Zero) return;
             try
@@ -203,8 +200,7 @@ namespace IconSwap
 
         public string Name { get { return System.IO.Path.GetFileNameWithoutExtension(Path); } }
 
-        // Identidad del acceso: que se ejecuta exactamente (exe + argumentos). Dos accesos con la misma
-        // identidad son el mismo programa; mismo exe con distintos argumentos NO (ej. Riot Client vs VALORANT).
+        // Same exe with different args is a different program (Riot Client vs VALORANT)
         public string LaunchKey
         {
             get
@@ -218,7 +214,7 @@ namespace IconSwap
         }
 
         static readonly string WinDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
-        // Los drivers (System32\DriverStore: NVIDIA, AMD, Realtek...) son de terceros aunque esten dentro de C:\Windows
+        // DriverStore holds third-party drivers (NVIDIA, AMD...), not Windows files
         static readonly string DriverStore = WinDir + @"System32\DriverStore\";
         public static bool IsWindowsFile(string path)
         {
@@ -227,7 +223,6 @@ namespace IconSwap
             return p.StartsWith(WinDir, StringComparison.OrdinalIgnoreCase) && !p.StartsWith(DriverStore, StringComparison.OrdinalIgnoreCase);
         }
 
-        // Herramientas de Windows / desarrollo que no interesan en la lista principal
         static readonly string[] SystemFolders = { @"\Administrative Tools\", @"\Windows Tools\", @"\Accessibility\", @"\System Tools\", @"\Windows PowerShell\",
                                                    @"\Windows Kits\", @"\Accessories\", @"\Windows Accessories\", @"\Windows Administrative Tools\", @"\Windows Ease of Access\", @"\Windows System\" };
         public bool IsSystem
@@ -241,13 +236,12 @@ namespace IconSwap
         }
     }
 
-    // Programas con AppUserModelID propio (Electron, Riot Client, apps de la Store...): la barra de tareas
-    // ignora el icono de su ventana y usa el del acceso directo con ese mismo ID.
+    // The taskbar ignores the window icon for apps with their own AppUserModelID and uses their shortcut's
     static class Taskbar
     {
         [ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IShellItem { void BindToHandler(IntPtr pbc, ref Guid bhid, ref Guid riid, out IntPtr ppv); void GetParent(out IShellItem ppsi); void GetDisplayName(uint sigdn, [MarshalAs(UnmanagedType.LPWStr)] out string name); void GetAttributes(uint mask, out uint attrs); void Compare(IShellItem psi, uint hint, out int order); }
-        // Resolver interno del Explorador (el mismo que usa la barra de tareas), Windows 8+, no documentado
+        // Explorer's internal app resolver (undocumented, Windows 8+)
         [ComImport, Guid("DE25675A-72DE-44B4-9373-05170450C140"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         interface IApplicationResolver8
         {
@@ -273,7 +267,6 @@ namespace IconSwap
             return resolver;
         }
 
-        // ID explicito de la ventana (o null si no tiene) y el acceso directo que Windows le asocia (o null)
         public static string ExplicitAppId(IntPtr hwnd, out string shortcut)
         {
             shortcut = null;
@@ -291,7 +284,7 @@ namespace IconSwap
         [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr h, ref Guid iid, out IPropertyStore ps);
         [DllImport("ole32.dll")] static extern int PropVariantClear(ref PROPVARIANT v);
 
-        // Propiedades System.AppUserModel.*: 2 RelaunchCommand, 3 RelaunchIconResource, 4 RelaunchDisplayNameResource, 5 ID
+        // 2 RelaunchCommand, 3 RelaunchIconResource, 4 RelaunchDisplayNameResource, 5 ID
         static string GetId(IPropertyStore ps)
         {
             var k = new PROPERTYKEY { fmtid = AumidFmt, pid = 5 }; PROPVARIANT v;
@@ -301,7 +294,7 @@ namespace IconSwap
             return id;
         }
 
-        static void Put(IPropertyStore ps, uint pid, string value) // null borra la propiedad
+        static void Put(IPropertyStore ps, uint pid, string value) // null deletes the property
         {
             var k = new PROPERTYKEY { fmtid = AumidFmt, pid = pid };
             var v = new PROPVARIANT();
@@ -317,15 +310,13 @@ namespace IconSwap
             finally { Marshal.ReleaseComObject(link); }
         }
 
-        // Poner el ID en un acceso que se esta creando, ANTES de guardarlo por primera vez: si se guarda sin ID y se le
-        // agrega despues, Windows puede leer la primera version y tarda en ver el ID (el Inicio no cambia al instante)
+        // Set the ID before the first save, or Start may keep the version without it
         public static void SetNewLinkAppId(object link, string id)
         {
             var ps = (IPropertyStore)link;
             Put(ps, 5, id); ps.Commit();
         }
 
-        // id == null -> quitar el ID
         public static void SetLinkAppId(string lnk, string id)
         {
             var link = new ShellLinkCo();
@@ -339,8 +330,7 @@ namespace IconSwap
             Native.NotifyItemChanged(lnk);
         }
 
-        // Apps de la Store (Bloc de notas, Terminal...): la barra de tareas usa el icono del paquete. Con un ID propio en
-        // la ventana (el mismo del acceso que crea IconSwap) usa nuestro icono, y la agrupa con ese acceso si esta anclado.
+        // A window with the same ID as our shortcut gets our icon instead of the package's
         public static string PackageAppId(string package) { return "IconSwap." + package.Replace('!', '.'); }
 
         static IPropertyStore WindowStore(IntPtr w)
@@ -356,7 +346,7 @@ namespace IconSwap
             try { return GetId(ps); } catch { return null; } finally { Marshal.ReleaseComObject(ps); }
         }
 
-        // id == null: la ventana vuelve a su identidad normal. Los datos para anclarla van antes que el ID.
+        // The pin data has to be set before the ID
         public static void SetWindowAppId(IntPtr w, string id, string icon, string command, string name)
         {
             var ps = WindowStore(w);
@@ -372,8 +362,7 @@ namespace IconSwap
             finally { Marshal.ReleaseComObject(ps); }
         }
 
-        // La barra de tareas guarda el icono del boton: esconder y mostrar la ventana un instante lo recrea.
-        // Nunca con la ventana que estas usando (devuelve false para reintentar despues).
+        // Hiding and showing the window rebuilds its cached taskbar button. Never on the foreground window.
         public static bool Recreate(IntPtr hwnd)
         {
             if (!Native.IsWindow(hwnd)) return true;
@@ -388,23 +377,22 @@ namespace IconSwap
     class LinkEntry
     {
         public string Path, Icon = ""; public int Index;
-        public bool Aumid; // IconSwap le agrego el AppUserModelID: quitarlo al restaurar
-        public bool Own;   // acceso creado por IconSwap (apps de la Store): borrarlo al restaurar
-        public bool SameId; // acceso propio con el MISMO ID que el paquete: reemplaza a la app en Inicio/busqueda (seccion 5.1)
+        public bool Aumid; // added by IconSwap, removed on restore
+        public bool Own;   // created by IconSwap, deleted on restore
+        public bool SameId; // has the package's own ID (docs 5.1)
         public static LinkEntry Of(Shortcut s) { return new LinkEntry { Path = s.Path, Icon = s.Icon ?? "", Index = s.IconIndex }; }
     }
 
     class AppEntry
     {
         public string Name, Proc, Icon;
-        public string Package; // AppUserModelID de una app de la Store (ej. Microsoft.WindowsNotepad_8wekyb3d8bbwe!App), o null
-        public bool Keep = true; // mod de bandeja: respetar estados dinamicos (llamada, notificaciones)
+        public string Package;
+        public bool Keep = true;
         public List<LinkEntry> Links = new List<LinkEntry>();
     }
 
     static class Store
     {
-        // Procesos de fondo: el vigilante (ventanas y barra de tareas) y el anfitrion que carga el componente de bandeja en el Explorador
         public const string WatcherName = "IconSwapWatcher", HostName = "IconSwapHost", ShellDll = "IconSwapShell.dll";
         public static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IconSwap");
         public static string ConfigPath { get { return Path.Combine(Root, "config.txt"); } }
@@ -412,7 +400,7 @@ namespace IconSwap
         public static string BackupDir { get { return Path.Combine(Root, "backup"); } }
         public static string StartupLnk(string name) { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), name + ".lnk"); }
 
-        // Formato: "app|Nombre|proceso|icono|keep=1[|pkg=ID]" seguida de sus "link|ruta|iconoOriginal|indice[|aumid,own]"
+        // app|Name|process|icon|keep=1[|pkg=ID], then its link|path|originalIcon|index[|aumid,own,pkgid] lines
         public static List<AppEntry> Load()
         {
             var list = new List<AppEntry>();
@@ -464,7 +452,6 @@ namespace IconSwap
             if (File.Exists(ConfigPath)) File.Replace(tmp, ConfigPath, null); else File.Move(tmp, ConfigPath);
         }
 
-        // Copia del acceso directo original, antes de tocarlo
         public static void Backup(string file, string prefix)
         {
             try
@@ -482,8 +469,8 @@ namespace IconSwap
     {
         public List<IcoImage> Images = new List<IcoImage>();
         public List<string> Errors = new List<string>(), Warnings = new List<string>(), Info = new List<string>();
-        public List<int> Sizes = new List<int>(); // lados de las imagenes legibles, de menor a mayor
-        public string Tip;                        // tamanos que convendria agregar (o null)
+        public List<int> Sizes = new List<int>();
+        public string Tip;
         public bool Ok { get { return Errors.Count == 0; } }
     }
 
@@ -539,12 +526,11 @@ namespace IconSwap
 
             foreach (var im in good.Where(x => x.W != x.H))
                 r.Warnings.Add(string.Format("The {0}x{1} image isn't square: it will look distorted.", im.W, im.H));
-            // Windows elige la version de 32 bits si existe; solo avisar por tamanos que NO tienen version de 32 bits
+            // Windows uses the 32-bit version when there is one
             var low = good.GroupBy(x => x.W).Where(g => g.Max(x => x.Bits) < 32).Select(g => g.Key + "px/" + g.Max(x => x.Bits) + "bit").ToList();
             if (low.Count > 0)
                 r.Warnings.Add("These sizes have no 32-bit version (" + string.Join(", ", low) + "): they may have rough edges or no smooth transparency.");
 
-            // Tamanos que Windows 11 usa en ESTA pantalla
             int dpi = Native.Dpi();
             double s = dpi / 96.0;
             var places = new[] {
@@ -579,12 +565,11 @@ namespace IconSwap
         static int BE32(byte[] d, int o) { return (d[o] << 24) | (d[o + 1] << 16) | (d[o + 2] << 8) | d[o + 3]; }
     }
 
-    // Bandeja y ventanas en vivo (vigilante y restauracion)
     class LiveIcons
     {
         class Cache { public IntPtr Hwnd; public uint Uid; public DateTime NextProbe; public int Misses; public HashSet<uint> Pids = new HashSet<uint>(); }
         readonly Dictionary<string, Cache> cache = new Dictionary<string, Cache>(StringComparer.OrdinalIgnoreCase);
-        readonly Dictionary<string, IntPtr[]> icons = new Dictionary<string, IntPtr[]>(StringComparer.OrdinalIgnoreCase); // ruta -> {small, big}
+        readonly Dictionary<string, IntPtr[]> icons = new Dictionary<string, IntPtr[]>(StringComparer.OrdinalIgnoreCase); // path -> {small, big}
 
         public IntPtr[] IconsFor(string path)
         {
@@ -600,7 +585,7 @@ namespace IconSwap
         {
             IntPtr[] h;
             if (!icons.TryGetValue(path, out h)) return;
-            // Antes de destruir el icono, las ventanas que aun lo muestran vuelven a su icono propio
+            // Reset windows still using the icon before destroying it
             foreach (var w in touched.ToList())
             {
                 if (!Native.IsWindow(w)) continue;
@@ -615,7 +600,6 @@ namespace IconSwap
             icons.Remove(path);
         }
 
-        // Procesos del sistema que jamas se tocan (su bandeja/ventanas son de Windows)
         static readonly HashSet<string> Forbidden = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "explorer", "dwm", "svchost", "csrss", "winlogon", "wininit", "lsass", "services", "smss", "sihost", "ctfmon", "taskhostw",
             "RuntimeBroker", "ApplicationFrameHost", "ShellExperienceHost", "StartMenuExperienceHost", "SearchHost", "SearchApp",
@@ -630,23 +614,19 @@ namespace IconSwap
             Native.CloseHandle(h); return true;
         }
 
-        // Bandeja instantanea: el componente IconSwapShell.dll (o el antiguo mod de Windhawk) reemplaza los iconos
-        // dentro del Explorador. Mientras esta activo, el vigilante no toca la bandeja.
         public static bool TrayModActive() { return MutexExists("Local\\IconSwapTrayMod"); }
         public static bool ShellLoaded() { return MutexExists("Local\\IconSwapShell"); }
 
-        // Mensaje a la bandeja del Explorador, donde vive el componente
         public static void PostTray(string message)
         {
             IntPtr tray = Native.FindWindow("Shell_TrayWnd", null);
             if (tray != IntPtr.Zero) Native.PostMessage(tray, Native.RegisterWindowMessage(message), IntPtr.Zero, IntPtr.Zero);
         }
 
-        // Reenviar todos los iconos de bandeja conocidos con la configuracion nueva (usa el mensaje real de
-        // cada programa: funciona aunque el programa solo envie su icono al arrancar)
+        // Resends each program's last real message, so it works for apps that only send their icon at startup
         public static void TrayRefresh() { PostTray("IconSwapTrayRefresh"); }
 
-        // Pide al programa que vuelva a enviar sus iconos de bandeja (el mismo aviso que manda Windows al reiniciar el Explorador)
+        // Same notice Windows sends when Explorer restarts
         public static int Nudge(string spec)
         {
             uint msg = Native.RegisterWindowMessage("TaskbarCreated");
@@ -678,11 +658,10 @@ namespace IconSwap
             return Native.Shell_NotifyIcon(Native.NIM_MODIFY, ref n);
         }
 
-        // uID de bandeja que se prueban: 0-64 y algunos tipicos
         static readonly uint[] ProbeIds = Enumerable.Range(0, 65).Select(i => (uint)i)
             .Concat(new uint[] { 100, 101, 128, 1000, 1001, 1024, 1025, 2000, 4096, 0x7FFF, 0xFFFF }).ToArray();
 
-        // Devuelve: 1 = cambiado, 0 = el programa no corre, -1 = corre pero no se encontro su icono de bandeja
+        // 1 = changed, 0 = not running, -1 = tray icon not found
         public int ApplyTray(string proc, IntPtr icon, bool forceProbe)
         {
             var pids = ProcSpec.Pids(proc);
@@ -702,14 +681,11 @@ namespace IconSwap
                 foreach (var id in ProbeIds)
                     if (Modify(w, id, icon)) { c.Hwnd = w; c.Uid = id; c.Misses = 0; return 1; }
             }
-            // El icono puede aparecer unos segundos despues de abrir el programa: reintentar pronto, luego cada vez
-            // mas espaciado (15, 30, 60 s, maximo 2 min) para no cargar al Explorador con programas sin bandeja (juegos)
+            // Back off (15, 30, 60 s, 2 min max) so programs without a tray icon don't keep Explorer busy
             c.NextProbe = DateTime.UtcNow.AddSeconds(newProcess ? 3 : 15 << Math.Min(c.Misses++, 3));
             return -1;
         }
 
-        // Programas con AppUserModelID propio: asociar su ventana a un acceso directo con nuestro icono.
-        // Devuelve true si cambio la configuracion (hay que guardarla).
         readonly HashSet<IntPtr> idChecked = new HashSet<IntPtr>();
         readonly HashSet<IntPtr> pendingRecreate = new HashSet<IntPtr>();
 
@@ -722,19 +698,17 @@ namespace IconSwap
                 if (!idChecked.Add(w)) continue;
                 string shortcut;
                 string id = Taskbar.ExplicitAppId(w, out shortcut);
-                if (id == null) continue; // la barra usa el icono de la ventana: ApplyWindows basta
+                if (id == null) continue;
                 var ours = shortcut == null ? null : a.Links.FirstOrDefault(l => l.Path.Equals(shortcut, StringComparison.OrdinalIgnoreCase));
                 if (ours != null)
                 {
-                    // Ya es uno de nuestros accesos (con nuestro icono). Asegurar que tenga el ID (el resolver puede estar en cache).
                     if (ours.Path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(Taskbar.GetLinkAppId(ours.Path)))
                         try { Taskbar.SetLinkAppId(ours.Path, id); ours.Aumid = true; changed = true; } catch { }
-                    pendingRecreate.Add(w); // el boton puede tener guardado el icono viejo
+                    pendingRecreate.Add(w);
                     continue;
                 }
                 if (shortcut != null)
                 {
-                    // Windows ya asocia otro acceso directo: ponerle nuestro icono (con respaldo)
                     try
                     {
                         a.Links.Add(LinkEntry.Of(Shortcut.Read(shortcut)));
@@ -745,7 +719,6 @@ namespace IconSwap
                     catch { }
                     continue;
                 }
-                // Ningun acceso directo tiene ese ID: darselo a uno nuestro (preferir el del Menu Inicio, sin ID propio)
                 var target = a.Links.Where(l => l.Path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && File.Exists(l.Path))
                                     .OrderBy(l => l.Path.IndexOf(@"\Start Menu\", StringComparison.OrdinalIgnoreCase) >= 0 ? 0 : 1)
                                     .FirstOrDefault(l => string.IsNullOrEmpty(Taskbar.GetLinkAppId(l.Path)));
@@ -759,7 +732,6 @@ namespace IconSwap
 
         public static void ApplyPackageIdentity(AppEntry a)
         {
-            // Con un acceso del mismo ID que el paquete la barra ya usa nuestro icono: la ventana no necesita otro ID
             if (a.Links.Any(l => l.SameId)) return;
             string id = Taskbar.PackageAppId(a.Package);
             foreach (var w in TaskbarWindows(ProcSpec.Pids(a.Proc)))
@@ -771,15 +743,12 @@ namespace IconSwap
             return Windows(pids, false).Where(w => Native.IsAppWindow(w, true)).ToList();
         }
 
-        // Tras restaurar: recrear los botones para que la barra tome el icono original
         public static void RecreateButtons(string spec)
         {
             foreach (var w in TaskbarWindows(ProcSpec.Pids(spec))) Taskbar.Recreate(w);
         }
 
-        // Ventanas principales del programa (barra de titulo, Alt+Tab, boton de la barra de tareas si no esta anclado).
-        // Algunas apps (Chromium/Electron: Spotify, Discord...) vuelven a poner su icono apenas se lo cambian:
-        // si una ventana "se resiste" 2 veces se deja en paz, para no provocar parpadeos.
+        // Electron apps set their icon back; after two fights, leave the window alone to avoid flicker
         readonly Dictionary<IntPtr, int> fights = new Dictionary<IntPtr, int>();
         readonly HashSet<IntPtr> touched = new HashSet<IntPtr>();
 
@@ -792,7 +761,7 @@ namespace IconSwap
                 int f; fights.TryGetValue(w, out f);
                 if (f >= 2) continue;
                 if (Native.GetSmallIcon(w) == small) { n++; continue; }
-                if (touched.Contains(w) && (fights[w] = f + 1) >= 2) continue; // ya se lo habiamos puesto y la app lo cambio
+                if (touched.Contains(w) && (fights[w] = f + 1) >= 2) continue;
                 touched.Add(w);
                 Native.SetWindowIcon(w, small, big);
                 n++;

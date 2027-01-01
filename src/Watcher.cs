@@ -1,4 +1,3 @@
-// IconSwapWatcher.exe: vigilante sin ventana que mantiene los iconos de bandeja, ventanas y barra de tareas
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -27,7 +26,7 @@ namespace IconSwap
                 {
                     try
                     {
-                        var t = File.GetLastWriteTimeUtc(Store.ConfigPath); // 1601 si no existe
+                        var t = File.GetLastWriteTimeUtc(Store.ConfigPath); // 1601 if missing
                         if (t != stamp)
                         {
                             stamp = t;
@@ -35,7 +34,6 @@ namespace IconSwap
                             apps = Store.Load().Where(a => !string.IsNullOrEmpty(a.Proc) && File.Exists(a.Icon)).ToList();
                         }
                         if (apps.Count == 0) { if (++emptyTicks > 5) return; } else emptyTicks = 0;
-                        // Con el componente de bandeja activo la maneja el Explorador: aqui solo ventanas y barra de tareas
                         bool mod = LiveIcons.TrayModActive();
                         bool configChanged = false;
                         foreach (var a in apps)
@@ -49,7 +47,7 @@ namespace IconSwap
                         }
                         if (configChanged)
                         {
-                            // Guardar sin recargar (asi no se sueltan los iconos que estan en uso)
+                            // Save without reloading so icons in use aren't released
                             var fresh = Store.Load();
                             foreach (var a in apps)
                             {

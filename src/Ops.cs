@@ -1,5 +1,4 @@
-﻿// Logica compartida por la interfaz (IconSwap.exe) y la consola (iconswap-cli.exe)
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -18,14 +17,14 @@ namespace IconSwap
     {
         public string Name, Proc;
         public List<Shortcut> Links = new List<Shortcut>();
-        public AppEntry Custom; // no nulo si ya tiene icono cambiado
-        public bool Keep = true; // bandeja: respetar estados dinamicos
-        public string TrayExe; // programas sin acceso directo que solo viven en la bandeja (ej. Riot Vanguard)
-        public string Package; // apps de la Store (Bloc de notas...): su AppUserModelID
-        public string Alias;   // y su alias de ejecucion (%LOCALAPPDATA%\Microsoft\WindowsApps\notepad.exe), o null
+        public AppEntry Custom;
+        public bool Keep = true;
+        public string TrayExe;
+        public string Package;
+        public string Alias;
         public bool IsSystem
         {
-            // Las apps empaquetadas del editor "Windows" (cw5n1h2txyewy: Configuracion, Copia de seguridad...) son herramientas
+            // Publisher cw5n1h2txyewy is Windows itself (Settings, Backup...)
             get { return Package != null ? Package.Contains("_cw5n1h2txyewy!") : Links.Count > 0 && Links.All(l => l.IsSystem); }
         }
         public string Places
@@ -40,7 +39,6 @@ namespace IconSwap
             }
         }
 
-        // Si ya tiene icono cambiado, usar el proceso que se eligio al aplicar
         public void Attach(AppEntry custom)
         {
             Custom = custom;
@@ -104,7 +102,6 @@ namespace IconSwap
 
         static string SpecOf(IEnumerable<Shortcut> links) { return ProcSpec.Clean(ProcSpec.Join(links.Select(ProcSpec.Resolve))); }
 
-        // El acceso "principal" de un programa: Menu Inicio, luego barra anclada, luego el de nombre mas corto
         public static Shortcut BestOf(List<Shortcut> links)
         {
             return links.OrderBy(l => Place(l.Path) == "Start menu" ? 0 : Place(l.Path) == "Taskbar" ? 1 : 2).ThenBy(l => l.Name.Length).First();
@@ -116,28 +113,23 @@ namespace IconSwap
             if (s.Kind == "url")
             {
                 if (s.Target.StartsWith("http", StringComparison.OrdinalIgnoreCase) || s.Target.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) return false;
-                // Juegos de Steam/Epic desinstalados: el acceso queda, pero el juego ya no esta en ninguna biblioteca
                 bool store = s.Target.StartsWith("steam:", StringComparison.OrdinalIgnoreCase) || s.Target.StartsWith("com.epicgames.launcher:", StringComparison.OrdinalIgnoreCase);
                 return !store || ProcSpec.Resolve(s) != null;
             }
-            if (s.Target == "") return true; // accesos "anunciados" (Office, etc.)
+            if (s.Target == "") return true; // advertised shortcuts (Office, etc.)
             var ext = Path.GetExtension(s.Target).ToLowerInvariant();
             if (ext != ".exe" && ext != ".bat" && ext != ".cmd" && ext != ".msc") return false;
-            // Programas desinstalados que dejaron su acceso directo
             return File.Exists(Environment.ExpandEnvironmentVariables(s.Target));
         }
 
-        // Lista de programas para la interfaz: un elemento por programa, con todos sus accesos directos
         public static List<Match> Programs()
         {
             var all = AllShortcuts().Where(Useful).ToList();
             var apps = Store.Load();
-            // Los accesos a apps de la Store (shell:AppsFolder\ID, o los que crea IconSwap) van con su app, no como programa aparte
             var own = new HashSet<string>(apps.Where(a => a.Package != null).SelectMany(a => a.Links.Where(l => l.Own).Select(l => l.Path)), StringComparer.OrdinalIgnoreCase);
             var pkgLinks = all.Where(s => s.Args.StartsWith(AppsFolder, StringComparison.OrdinalIgnoreCase) || own.Contains(s.Path)).ToList();
             all = all.Except(pkgLinks).ToList();
             var result = new List<Match>();
-            // 1) agrupar por lo que ejecutan exactamente; 2) unir grupos con el mismo nombre visible
             var groups = new List<List<Shortcut>>();
             foreach (var g in all.GroupBy(s => s.LaunchKey))
             {
@@ -165,7 +157,6 @@ namespace IconSwap
                 m.Attach(entry);
                 result.Add(m);
             }
-            // Programas que han tenido icono en la bandeja pero no tienen acceso directo (Riot Vanguard, DS4Windows...)
             var covered = new HashSet<string>(result.SelectMany(r => ProcSpec.Items(r.Proc)).Where(x => !x.StartsWith("dir:", StringComparison.OrdinalIgnoreCase)), StringComparer.OrdinalIgnoreCase);
             var dirs = result.SelectMany(r => ProcSpec.Items(r.Proc)).Where(x => x.StartsWith("dir:", StringComparison.OrdinalIgnoreCase)).Select(x => x.Substring(4)).ToList();
             foreach (var pair in TrayApps())
@@ -193,9 +184,7 @@ namespace IconSwap
             return result.OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         }
 
-        // Apps de la Store / empaquetadas (Bloc de notas, Microsoft Store, Terminal...): no tienen acceso directo, viven en
-        // shell:AppsFolder. Devuelve {nombre, AppUserModelID, proceso, alias}; proceso "" si es UWP (su barra de tareas no se puede
-        // cambiar), alias "" si no tiene alias de ejecucion.
+        // process is "" for UWP (its taskbar button can't be changed), alias is "" if there's none
         const string AppsFolder = "shell:AppsFolder\\";
 
         static List<string[]> PackagedApps()
@@ -211,7 +200,6 @@ namespace IconSwap
                     string id = Get(item, "Path") as string, name = Get(item, "Name") as string;
                     if (id == null || name == null || id.IndexOf('!') < 0 || id.StartsWith("{")) continue;
                     var dir = Call(item, "ExtendedProperty", "System.AppUserModel.PackageInstallPath") as string;
-                    // Sin carpeta de paquete: es un acceso directo con ese mismo ID (el que crea IconSwap), no la app
                     if (string.IsNullOrEmpty(dir) || !seen.Add(id)) continue;
                     var info = PackageInfo(dir, id.Substring(id.IndexOf('!') + 1));
                     list.Add(new[] { name, id, info[0], info[1] });
@@ -225,8 +213,7 @@ namespace IconSwap
         static object Call(object o, string method, params object[] args) { return o.GetType().InvokeMember(method, System.Reflection.BindingFlags.InvokeMethod, null, o, args); }
         static object Get(object o, string prop) { return o.GetType().InvokeMember(prop, System.Reflection.BindingFlags.GetProperty, null, o, null); }
 
-        // Segun su AppxManifest.xml: {proceso de una app de escritorio empaquetada ("" si es UWP),
-        // ruta de su alias de ejecucion ("" si no tiene o no esta registrado)}
+        // {process ("" for UWP), alias path ("" if none)}
         static string[] PackageInfo(string dir, string appId)
         {
             try
@@ -244,10 +231,8 @@ namespace IconSwap
             catch { return new[] { "", "" }; }
         }
 
-        // Acceso propio en el Menu Inicio para una app de la Store, con nuestro icono.
-        // Con alias: lleva el MISMO ID que el paquete, y Windows lo usa en lugar de la app en Inicio, busqueda y barra de tareas
-        // (una sola entrada, con nuestro icono). Abre la app por su alias: "explorer shell:AppsFolder\ID" volveria a este
-        // mismo acceso y no abriria nada. Sin alias: ID propio de IconSwap (el Inicio muestra las dos entradas).
+        // With an alias the shortcut takes the package's ID and replaces the app in Start and search.
+        // It has to launch the alias: shell:AppsFolder\ID would resolve back to this shortcut.
         static Shortcut CreatePackageLink(string name, string package, string icon, string alias)
         {
             string dir = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
@@ -265,7 +250,7 @@ namespace IconSwap
                 link.SetIconLocation(icon, 0);
                 link.SetDescription(name);
                 Taskbar.SetNewLinkAppId(link, alias != null ? package : Taskbar.PackageAppId(package));
-                ((IPersistFile)link).Save(path, true); // una sola escritura, ya con el ID
+                ((IPersistFile)link).Save(path, true);
             }
             finally { Marshal.ReleaseComObject(link); }
             Native.NotifyItemChanged(path);
@@ -277,16 +262,14 @@ namespace IconSwap
             get { return new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent()).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator); }
         }
 
-        // La busqueda de Windows guarda las apps por ID: al quitar un acceso con el mismo ID que un paquete, la app
-        // desaparece de la busqueda hasta reiniciar el servicio (requiere administrador).
+        // Removing a same-ID shortcut drops the app from search until WSearch restarts (admin)
         static void RestartSearchService()
         {
             foreach (var args in new[] { "stop WSearch /y", "start WSearch" })
                 try { var p = Process.Start(new ProcessStartInfo("net.exe", args) { CreateNoWindow = true, UseShellExecute = false }); p.WaitForExit(30000); } catch { }
         }
 
-        // Cache de accesos del shell (%LOCALAPPDATA%\Microsoft\Windows\Caches, archivos *.verNNN.db): Windows lo reescribe
-        // ~2,6 s despues de que cambia un acceso del Menu Inicio (medido), y el Inicio y la busqueda toman los iconos de ahi.
+        // Windows rewrites this cache ~2.6 s after a Start shortcut changes; Start and search read icons from it
         static readonly string ShellCaches = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\Windows\Caches");
         static string ShellCacheStamp()
         {
@@ -294,17 +277,15 @@ namespace IconSwap
             catch { return ""; }
         }
 
-        // Reinicia el Inicio (y la busqueda) cuando ese cache ya tiene el cambio. Reiniciarlos antes lo vuelve a leer viejo:
-        // por eso antes el icono nuevo de la busqueda recien salia con el reinicio de seguridad de los 20 s.
-        // stamp: ShellCacheStamp() tomado ANTES de tocar los accesos. Hilo no de fondo: el proceso (consola o interfaz)
-        // no termina hasta reiniciarlos (normalmente ~3 s; si el cache no cambia, a los 10 s).
+        // Restarting Start before the cache updates reloads the old icon, so wait for it (10 s max).
+        // Take the stamp before touching any shortcut.
         static void RestartShellUiWhenReady(string stamp, bool search)
         {
             var t = new Thread(() =>
             {
                 var sw = Stopwatch.StartNew();
                 while (sw.ElapsedMilliseconds < 10000 && ShellCacheStamp() == stamp) Thread.Sleep(100);
-                Thread.Sleep(300); // que termine de escribirlo
+                Thread.Sleep(300);
                 foreach (var name in search ? new[] { "StartMenuExperienceHost", "SearchHost" } : new[] { "StartMenuExperienceHost" })
                     foreach (var p in Process.GetProcessesByName(name)) { try { p.Kill(); } catch { } }
             });
@@ -312,7 +293,6 @@ namespace IconSwap
             t.Start();
         }
 
-        // Ejecutables que Windows recuerda con icono de bandeja (HKCU\Control Panel\NotifyIconSettings)
         static readonly Dictionary<string, Environment.SpecialFolder> KnownFolders = new Dictionary<string, Environment.SpecialFolder>(StringComparer.OrdinalIgnoreCase) {
             { "{6D809377-6AF0-444B-8957-A3773F02200E}", Environment.SpecialFolder.ProgramFiles },
             { "{905E63B6-C1BF-494E-B29C-65B732D3D21A}", Environment.SpecialFolder.ProgramFiles },
@@ -354,10 +334,9 @@ namespace IconSwap
             return list;
         }
 
-        // Busqueda por texto (consola)
         public static Match Find(string query)
         {
-            var all = AllShortcuts().Where(s => !s.Args.StartsWith(AppsFolder, StringComparison.OrdinalIgnoreCase)).ToList(); // esos van con su app de la Store
+            var all = AllShortcuts().Where(s => !s.Args.StartsWith(AppsFolder, StringComparison.OrdinalIgnoreCase)).ToList();
             var m = new Match();
             Shortcut seed = null;
             string q = query.Trim().Trim('"');
@@ -386,7 +365,6 @@ namespace IconSwap
                 if (exact.Count > 0) seed = exact[0];
                 else
                 {
-                    // Programas que solo viven en la bandeja (ej. "Riot Vanguard", "vgtray") y apps de la Store (ej. "Bloc de notas")
                     var other = Programs().Where(p => (p.TrayExe != null || p.Package != null) && (p.Name.IndexOf(qn, StringComparison.CurrentCultureIgnoreCase) >= 0 || string.Equals(p.Proc, qn, StringComparison.OrdinalIgnoreCase))).ToList();
                     if (other.Count == 1)
                     {
@@ -414,25 +392,23 @@ namespace IconSwap
             return m;
         }
 
-        // Aplicar (el .ico ya debe estar revisado)
         public static ApplyResult Apply(string ico, Match m)
         {
             var res = new ApplyResult { Name = m.Name };
-            string stamp = ShellCacheStamp(); // antes de tocar accesos (ver RestartShellUiWhenReady)
+            string stamp = ShellCacheStamp();
             ico = Path.GetFullPath(ico);
             var cleaned = ProcSpec.Clean(m.Proc);
             if (!string.IsNullOrEmpty(m.Proc) && cleaned != m.Proc) Log(Lvl.Warn, "[!]  Windows processes were ignored: only their shortcuts are changed.");
             m.Proc = cleaned;
 
-            // La lista de la interfaz se arma al abrirla: sumar los accesos que abren lo mismo (exe + argumentos)
-            // y se crearon despues (ej. una copia al escritorio con IconSwap abierto; antes quedaba sin cambiar)
+            // The GUI list is built when it opens; pick up copies made since then
             var keys = new HashSet<string>(m.Links.Select(l => l.LaunchKey));
             if (keys.Count > 0)
                 foreach (var s in AllShortcuts())
                     if (keys.Contains(s.LaunchKey) && !m.Links.Any(l => l.Path.Equals(s.Path, StringComparison.OrdinalIgnoreCase)))
                         m.Links.Add(s);
 
-            // Copia con nombre unico: asi Windows no muestra el icono viejo desde su cache
+            // Unique name so Windows can't serve the old icon from its cache
             Directory.CreateDirectory(Store.IconsDir);
             string hash;
             using (var md5 = MD5.Create()) hash = BitConverter.ToString(md5.ComputeHash(File.ReadAllBytes(ico))).Replace("-", "").Substring(0, 8).ToLowerInvariant();
@@ -450,7 +426,6 @@ namespace IconSwap
             entry.Package = m.Package;
             if (m.Package != null && m.Links.Count == 0)
             {
-                // Las apps de la Store no tienen acceso directo: crear uno en el Menu Inicio (se borra al restaurar)
                 var own = CreatePackageLink(m.Name, m.Package, stored, m.Alias);
                 entry.Links.Add(new LinkEntry { Path = own.Path, Own = true, SameId = m.Alias != null });
                 m.Links.Add(own);
@@ -460,14 +435,12 @@ namespace IconSwap
             var changed = new List<string>();
             foreach (var l in m.Links)
             {
-                // Respaldo solo la primera vez, para conservar el icono ORIGINAL
                 if (!entry.Links.Any(x => x.Path.Equals(l.Path, StringComparison.OrdinalIgnoreCase)))
                 {
                     var le = LinkEntry.Of(l);
                     if (le.Icon.StartsWith(Store.IconsDir, StringComparison.OrdinalIgnoreCase))
                     {
-                        // Copia de un acceso que ya tenia nuestro icono: su original es el del acceso del que se copio
-                        // (ese .ico guardado se borra al cambiar o restaurar, y quedaria en blanco)
+                        // Copies that already use our .ico take the original from their twin (our .ico gets deleted)
                         var twin = entry.Links.FirstOrDefault(x => !x.Own && m.Links.Any(s => s.Path.Equals(x.Path, StringComparison.OrdinalIgnoreCase) && s.LaunchKey == l.LaunchKey));
                         le.Icon = twin != null ? twin.Icon : ""; le.Index = twin != null ? twin.Index : 0;
                     }
@@ -484,7 +457,7 @@ namespace IconSwap
                 try { File.Delete(oldIcon); } catch { }
 
             Refresh(changed, false);
-            if (changed.Count > 0) RestartShellUiWhenReady(stamp, sameId); // con sameId la busqueda muestra la nuestra en lugar de la original
+            if (changed.Count > 0) RestartShellUiWhenReady(stamp, sameId);
             if (sameId)
             {
                 Log(Lvl.Ok, "[OK] Start and search: " + m.Name + " shows up once, with your icon (in about 3 seconds)");
@@ -496,15 +469,14 @@ namespace IconSwap
                 if (m.Package != null && !sameId) Log(Lvl.Warn, "[..] " + m.Name + " is a UWP app: Windows doesn't allow changing its taskbar icon. To see your icon, open it from the shortcut created in Start, or pin that one.");
                 return res;
             }
-            if (sameId) LiveIcons.RecreateButtons(entry.Proc); // si ya esta abierta, la barra vuelve a leer el icono
-            else if (m.Package != null) LiveIcons.ApplyPackageIdentity(entry); // si ya esta abierta, cambia su boton al instante
-            EnsureWatcher(); // vigilante (ventanas y barra de tareas) y componente de bandeja
+            if (sameId) LiveIcons.RecreateButtons(entry.Proc);
+            else if (m.Package != null) LiveIcons.ApplyPackageIdentity(entry);
+            EnsureWatcher();
             string pretty = ProcSpec.Pretty(entry.Proc);
             if (LiveIcons.TrayModActive())
             {
                 bool running = ProcSpec.Pids(entry.Proc).Count > 0;
-                // 1) que el programa reenvie su icono (aunque Windows lo ignore, el componente aprende su mensaje real)
-                // 2) que el componente reenvie ese mensaje con el icono nuevo
+                // TaskbarCreated makes the component learn the real message; the refresh resends it with the new icon
                 if (running) { LiveIcons.Nudge(entry.Proc); Thread.Sleep(800); }
                 LiveIcons.TrayRefresh();
                 res.Tray = running ? 1 : 0;
@@ -517,7 +489,7 @@ namespace IconSwap
                 var live = new LiveIcons();
                 var h = live.IconsFor(stored);
                 res.Tray = h == null ? -2 : live.ApplyTray(entry.Proc, h[0], true);
-                live.Forget(stored); // el Explorador guarda su propia copia del icono
+                live.Forget(stored); // Explorer keeps its own copy
                 if (res.Tray == 1) Log(Lvl.Ok, "[OK] Tray/window: icon changed (" + pretty + ")");
                 else if (res.Tray == 0) Log(Lvl.Info, "[..] " + pretty + ": not open; tray and window will change by themselves when it opens.");
                 else Log(Lvl.Warn, "[..] " + pretty + ": open, without its own tray icon; its window is changed.");
@@ -525,7 +497,6 @@ namespace IconSwap
             return res;
         }
 
-        // Restaurar (name == null -> todos)
         public static int Restore(string name)
         {
             var apps = Store.Load();
@@ -533,8 +504,7 @@ namespace IconSwap
             if (targets.Count == 0 && name != null)
                 targets = apps.Where(a => a.Name.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
             if (targets.Count == 0) { Log(Lvl.Warn, "No changed icons" + (name != null ? " for \"" + name + "\"" : "") + "."); return 0; }
-            // Apps de la Store con acceso del mismo ID: al borrarlo hay que reiniciar la busqueda de Windows (administrador),
-            // si no la app desaparece de la busqueda. Sin permisos no se tocan.
+            // Deleting a same-ID shortcut needs a WSearch restart (admin); without it, leave these apps alone
             Func<AppEntry, bool> needsSearch = a => a.Links.Any(l => l.SameId && File.Exists(l.Path));
             if (!IsAdmin)
             {
@@ -545,8 +515,8 @@ namespace IconSwap
             }
             bool search = targets.Any(needsSearch);
             var changed = new List<string>();
-            var all = AllShortcuts(); // antes de restaurar: para reconocer copias por lo que ejecutan
-            string stamp = ShellCacheStamp(); // antes de tocar accesos (ver RestartShellUiWhenReady)
+            var all = AllShortcuts();
+            string stamp = ShellCacheStamp();
             foreach (var a in targets)
             {
                 Log(Lvl.Info, "Restoring " + a.Name + "...");
@@ -571,21 +541,20 @@ namespace IconSwap
             }
             Store.Save(apps);
 
-            // Ventanas y bandeja (despues de guardar, para que el vigilante/componente ya no vuelvan a poner el icono)
+            // After saving, so the watcher and the component don't put the icon back
             bool mod = LiveIcons.TrayModActive();
-            if (mod) LiveIcons.TrayRefresh(); // el componente vuelve a mostrar el icono original de cada programa restaurado
+            if (mod) LiveIcons.TrayRefresh();
             foreach (var a in targets.Where(x => !string.IsNullOrEmpty(x.Proc)))
             {
                 var pids = ProcSpec.Pids(a.Proc);
                 if (pids.Count == 0) continue;
                 foreach (var w in LiveIcons.Windows(pids, false))
                 {
-                    if (a.Package != null) Taskbar.SetWindowAppId(w, null, null, null, null); // vuelve a ser la app del paquete
+                    if (a.Package != null) Taskbar.SetWindowAppId(w, null, null, null, null);
                     Native.SetWindowIcon(w, IntPtr.Zero, IntPtr.Zero);
                 }
-                LiveIcons.RecreateButtons(a.Proc); // la barra de tareas vuelve a leer el icono
+                LiveIcons.RecreateButtons(a.Proc);
                 if (mod || a.Package != null) continue;
-                // Sin mod: poner el icono del .exe en la bandeja (aproximado; reabrir el programa deja el exacto)
                 var exe = ProcSpec.ImagePath(pids.First());
                 var sm = new IntPtr[1];
                 if (exe != null && Native.ExtractIconEx(exe, 0, null, sm, 1) > 0 && sm[0] != IntPtr.Zero)
@@ -606,9 +575,7 @@ namespace IconSwap
             return targets.Count;
         }
 
-        // Copias que el usuario hizo de nuestros accesos (ej. al escritorio): no estan en la config, pero apuntan al .ico
-        // guardado, que se borra al restaurar, y quedarian con el icono en blanco. Se les devuelve el icono original:
-        // el del acceso del que se copiaron (mismo exe + argumentos), el del .exe del paquete (apps de la Store), o el del programa.
+        // User copies of our shortcuts aren't in the config but point at our .ico, which restore deletes
         static void RestoreCopies(AppEntry a, List<Shortcut> all, List<string> changed)
         {
             var known = new HashSet<string>(a.Links.Select(l => l.Path), StringComparer.OrdinalIgnoreCase);
@@ -627,8 +594,7 @@ namespace IconSwap
             }
         }
 
-        // Ejecutable de una app de la Store, segun su AppxManifest.xml (para usar su icono). null si no se encuentra.
-        // La ruta lleva la version del paquete: al actualizarse la app hay que volver a ponerla.
+        // The path includes the version, so it breaks when the app updates
         static string PackageExe(string package)
         {
             object shell = null;
@@ -639,7 +605,7 @@ namespace IconSwap
                 {
                     if (!package.Equals(Get(item, "Path") as string, StringComparison.OrdinalIgnoreCase)) continue;
                     var dir = Call(item, "ExtendedProperty", "System.AppUserModel.PackageInstallPath") as string;
-                    if (string.IsNullOrEmpty(dir)) continue; // acceso directo con el mismo ID, no la app
+                    if (string.IsNullOrEmpty(dir)) continue;
                     string appId = package.Substring(package.IndexOf('!') + 1);
                     var app = System.Xml.Linq.XDocument.Load(Path.Combine(dir, "AppxManifest.xml")).Descendants()
                         .FirstOrDefault(e => e.Name.LocalName == "Application" && (string)e.Attribute("Id") == appId);
@@ -654,27 +620,23 @@ namespace IconSwap
             return null;
         }
 
-        // Desinstalar todo: deja el PC como estaba
-        // Devuelve false si quedo algo sin restaurar (y entonces no borra nada)
         public static bool Uninstall()
         {
             if (Store.Load().Count > 0) Restore(null);
             if (Store.Load().Count > 0)
             {
-                // Quedo algo sin restaurar (apps de la Store sin permisos de administrador): no borrar sus datos
                 Log(Lvl.Err, "[X]  Not uninstalled: open IconSwap as administrator and try again.");
                 return false;
             }
             StopBackground();
             RemoveStartup();
-            var modErr = RemoveWindhawkMod(); // de versiones anteriores de IconSwap
+            var modErr = RemoveWindhawkMod();
             if (modErr != null) Log(Lvl.Warn, "[!]  Windhawk mod: " + modErr);
             try { if (Directory.Exists(Store.Root)) Directory.Delete(Store.Root, true); Log(Lvl.Ok, "[OK] Deleted IconSwap data (" + Store.Root + ")"); }
             catch (Exception ex) { Log(Lvl.Warn, "[!]  Couldn't delete " + Store.Root + ": " + ex.Message); }
             return true;
         }
 
-        // Mod de Windhawk "IconSwap Tray" de versiones anteriores (ahora lo reemplaza IconSwapShell.dll)
         const string ModId = "local@iconswap-tray", ModKey = @"SOFTWARE\Windhawk\Engine\Mods\" + ModId;
         static readonly string WindhawkDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Windhawk");
 
@@ -689,7 +651,6 @@ namespace IconSwap
         }
         static string WindhawkData { get { return Environment.ExpandEnvironmentVariables(WindhawkIni("AppDataPath") ?? @"%ProgramData%\Windhawk"); } }
 
-        // Quita el mod si esta instalado. Devuelve null si ok/no estaba.
         public static string RemoveWindhawkMod()
         {
             try
@@ -699,7 +660,7 @@ namespace IconSwap
                 Microsoft.Win32.Registry.LocalMachine.DeleteSubKeyTree(ModKey, false);
                 string data = WindhawkData;
                 try { File.Delete(Path.Combine(data, "ModsSource", ModId + ".wh.cpp")); } catch { }
-                // las DLL pueden seguir cargadas un momento en el Explorador; se borran las que se pueda
+                // DLLs may still be loaded in Explorer; delete what we can
                 foreach (var dir in new[] { @"Engine\Mods\64", @"Engine\Mods\32", @"Engine\Mods\arm64" })
                 {
                     var d = Path.Combine(data, dir);
@@ -717,7 +678,6 @@ namespace IconSwap
             foreach (var f in files) Native.NotifyItemChanged(f);
             Native.SHChangeNotify(0x08000000 /*SHCNE_ASSOCCHANGED*/, 0x1000 /*SHCNF_FLUSH*/, IntPtr.Zero, IntPtr.Zero);
             try { var p = Process.Start(new ProcessStartInfo("ie4uinit.exe", "-show") { CreateNoWindow = true, UseShellExecute = false }); p.WaitForExit(10000); } catch { }
-            // El Menu Inicio guarda su propia copia de los iconos: reiniciarlo (Windows lo vuelve a abrir solo)
             foreach (var p in Process.GetProcessesByName("StartMenuExperienceHost")) { try { p.Kill(); } catch { } }
             if (restartExplorer)
             {
@@ -727,8 +687,6 @@ namespace IconSwap
             }
         }
 
-        // Procesos de fondo: el vigilante (ventanas y barra de tareas) y el anfitrion del componente de bandeja.
-        // Ambos se cierran solos cuando no quedan iconos cambiados.
         static bool Running(string name) { return Process.GetProcessesByName(name).Length > 0; }
         public static bool WatcherRunning { get { return Running(Store.WatcherName); } }
 
@@ -744,13 +702,12 @@ namespace IconSwap
             UnloadShell();
         }
 
-        // Saca el componente del Explorador (necesario antes de reemplazar o borrar la DLL)
         static void UnloadShell()
         {
             if (!LiveIcons.ShellLoaded()) return;
             LiveIcons.PostTray("IconSwapShellUnload");
             for (int i = 0; i < 30 && LiveIcons.ShellLoaded(); i++) Thread.Sleep(100);
-            Thread.Sleep(1500); // la DLL se libera 1 s despues
+            Thread.Sleep(1500); // the DLL frees itself 1 s later
         }
 
         static void RemoveStartup()
@@ -758,8 +715,7 @@ namespace IconSwap
             foreach (var name in new[] { Store.WatcherName, Store.HostName }) try { File.Delete(Store.StartupLnk(name)); } catch { }
         }
 
-        // Copia un proceso de fondo a una carpeta fija de esta PC (asi funciona aunque IconSwap este en un pendrive),
-        // lo pone en el inicio de Windows y lo arranca. false si faltan sus archivos.
+        // Fixed copy so it still works when IconSwap runs from a USB drive
         static bool StartBackground(string name, string description, params string[] extra)
         {
             var files = new[] { name + ".exe" }.Concat(extra).ToList();
@@ -800,7 +756,6 @@ namespace IconSwap
             bool trayWasActive = LiveIcons.TrayModActive();
             if (!StartBackground(Store.HostName, "IconSwap: instant tray icons", Store.ShellDll))
                 Log(Lvl.Warn, "[!]  IconSwapHost.exe and IconSwapShell.dll not found next to IconSwap.exe: the tray is fixed every few seconds.");
-            // El anfitrion tarda un momento en cargar el componente en el Explorador
             for (int i = 0; i < 30 && !trayWasActive && !LiveIcons.TrayModActive(); i++) Thread.Sleep(100);
         }
     }

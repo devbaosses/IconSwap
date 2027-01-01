@@ -1,5 +1,4 @@
-// shelltest.exe <icono.ico> <otro.ico>: prueba IconSwapShell.dll con una bandeja falsa en este mismo proceso
-// (no toca el Explorador). Sale con codigo 0 si todo pasa.
+// shelltest.exe <a.ico> <b.ico>: tests the DLL against a fake tray in this process
 #![allow(non_snake_case)]
 #[path = "win.rs"]
 mod win;
@@ -21,7 +20,6 @@ extern "system" {
 
 static RECEIVED: AtomicIsize = AtomicIsize::new(0);
 
-// La "bandeja": anota el icono que le llega despues del componente
 unsafe extern "system" fn fake_tray(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     if m == WM_COPYDATA {
         let c = &*(l as *const COPYDATASTRUCT);
@@ -56,7 +54,7 @@ fn pixels(icon: HICON) -> Vec<u8> {
 }
 
 fn tray_msg(message: u32, owner: HWND, icon: HICON) -> Vec<u8> {
-    let mut d = vec![0u8; 1484]; // tamano real en Windows 11
+    let mut d = vec![0u8; 1484]; // real size on Windows 11
     let mut put = |o: usize, v: u32| d[o..o + 4].copy_from_slice(&v.to_le_bytes());
     put(0, 0x3475_3423);
     put(4, message);
@@ -83,7 +81,7 @@ fn main() {
     let config = dir.join("config.txt");
     let write = |line: &str| {
         std::fs::write(&config, format!("# prueba\n{}\n", line)).unwrap();
-        unsafe { Sleep(1100) }; // el componente relee la configuracion como maximo una vez por segundo
+        unsafe { Sleep(1100) }; // the DLL rereads the config at most once per second
     };
     let me = std::env::current_exe().unwrap().file_stem().unwrap().to_string_lossy().to_string();
     write(&format!("app|Prueba|{};otro|{}|keep=1", me, ours_path));
@@ -102,7 +100,7 @@ fn main() {
 
         let app = LoadImageW(0, wide(app_path).as_ptr(), 1, 16, 16, 0x10);
         let ours = LoadImageW(0, wide(ours_path).as_ptr(), 1, 16, 16, 0x10);
-        let state = LoadIconW(0, 32515); // IDI_WARNING: hace de "estado" (llamada, mensajes...)
+        let state = LoadIconW(0, 32515); // stands in for a state (call, unread)
         let refresh = RegisterWindowMessageW(wide(REFRESH_MSG).as_ptr());
 
         let r = send(tray, tray_msg(0, tray, app));
@@ -114,7 +112,7 @@ fn main() {
 
         write(&format!("app|Prueba|{}|{}|keep=0", me, ours_path));
         let r = send(tray, tray_msg(1, tray, state));
-        let ours32 = LoadImageW(0, wide(ours_path).as_ptr(), 1, 32, 32, 0x10); // IDI_WARNING mide 32 px: se reemplaza al mismo tamano
+        let ours32 = LoadImageW(0, wide(ours_path).as_ptr(), 1, 32, 32, 0x10); // IDI_WARNING is 32 px
         check("icono de estado con keep=0 -> se reemplaza (al mismo tamano)", r != state && pixels(r) == pixels(ours32));
 
         write(&format!("app|Otro|otro_programa|{}|keep=1", ours_path));

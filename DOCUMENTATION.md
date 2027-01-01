@@ -77,7 +77,7 @@ Then: `SHChangeNotify(SHCNE_UPDATEITEM)` per file, `SHCNE_ASSOCCHANGED`, `ie4uin
 `StartMenuExperienceHost.exe` is killed (Windows restarts it by itself; the Start menu keeps its own icon cache).
 
 **Grouping** (which shortcuts are "the same program"): by exactly what they run (`exe + arguments`),
-then groups with the same display name are merged. ⚠️ Don't group by process: Riot Client and VALORANT
+then groups with the same display name are merged. Don't group by process: Riot Client and VALORANT
 run the same `RiotClientServices.exe` with different arguments (this was a real bug).
 
 Shortcuts of uninstalled programs aren't listed (the target `.exe` doesn't exist, or the Steam/Epic game
@@ -182,7 +182,7 @@ They have no shortcut: they live in `shell:AppsFolder` with a package AppUserMod
     *Uninstall everything* stops without deleting data.
 - **Start, apps without an alias**: IconSwap creates a shortcut to `explorer.exe shell:AppsFolder\<ID>`, with our icon and the ID
   `IconSwap.<package ID with . instead of !>` (flag `own`; deleted on restore).
-  ⚠️ Start shows **two entries** with the same name (the package's can't be touched): ours is the one with the
+  Start shows **two entries** with the same name (the package's can't be touched): ours is the one with the
   new icon, and it's the one to pin.
 - **Taskbar, packaged desktop apps without an alias** (`EntryPoint="Windows.FullTrustApplication"`;
   not needed with the `pkgid` flag): the watcher gives each window the same `IconSwap.…` ID plus `RelaunchCommand`,
@@ -210,7 +210,7 @@ offset 8   NOTIFYICONDATA32:
              +0  cbSize   +4 hWnd (32 bits)   +8 uID   +12 uFlags   +16 uCallbackMessage
              +20 hIcon (32 bits)  ...  +936 guidItem (GUID)
 ```
-⚠️ On Windows 11 (build 26200) the message is **1484 bytes** (old docs say 964; there are ~520 extra bytes
+On Windows 11 (build 26200) the message is **1484 bytes** (old docs say 964; there are ~520 extra bytes
 at the end, probably the executable path). So **never build this message by hand**:
 the component only changes the `hIcon` inside the real message and leaves the rest intact.
 
@@ -237,7 +237,7 @@ When applying, IconSwap first sends `TaskbarCreated` to the program's windows (s
 message even if it loaded after the program started; Windows ignores the repeated `NIM_ADD` this causes)
 and ~0.8 s later posts `IconSwapTrayRefresh`.
 
-⚠️ When the component reloads, what it learned is lost; it learns it again with that same step when applying,
+When the component reloads, what it learned is lost; it learns it again with that same step when applying,
 or when Explorer restarts (Windows sends `TaskbarCreated` to everyone).
 
 ### 6.2 Loading into Explorer
