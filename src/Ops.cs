@@ -294,17 +294,6 @@ namespace IconSwap
             t.Start();
         }
 
-        static readonly Dictionary<string, Environment.SpecialFolder> KnownFolders = new Dictionary<string, Environment.SpecialFolder>(StringComparer.OrdinalIgnoreCase) {
-            { "{6D809377-6AF0-444B-8957-A3773F02200E}", Environment.SpecialFolder.ProgramFiles },
-            { "{905E63B6-C1BF-494E-B29C-65B732D3D21A}", Environment.SpecialFolder.ProgramFiles },
-            { "{7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}", Environment.SpecialFolder.ProgramFilesX86 },
-            { "{F38BF404-1D43-42F2-9305-67DE0B28FC23}", Environment.SpecialFolder.Windows },
-            { "{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}", Environment.SpecialFolder.System },
-            { "{D65231B0-B2F1-4857-A4CE-A8E7C6EA7D27}", Environment.SpecialFolder.SystemX86 },
-            { "{F1B32785-6FBA-4FCF-9D55-7B8E7F157091}", Environment.SpecialFolder.LocalApplicationData },
-            { "{3EB685DB-65F9-4CF6-A03A-E3EF65729F3D}", Environment.SpecialFolder.ApplicationData },
-        };
-
         static List<string[]> TrayApps()
         {
             var list = new List<string[]>();
@@ -318,13 +307,8 @@ namespace IconSwap
                         {
                             var p = s == null ? null : s.GetValue("ExecutablePath") as string;
                             if (string.IsNullOrEmpty(p)) continue;
-                            if (p.StartsWith("{"))
-                            {
-                                int end = p.IndexOf('}');
-                                Environment.SpecialFolder f;
-                                if (end < 0 || !KnownFolders.TryGetValue(p.Substring(0, end + 1), out f)) continue;
-                                p = Environment.GetFolderPath(f) + p.Substring(end + 1);
-                            }
+                            p = LiveIcons.TrayPath(p);
+                            if (p == null) continue;
                             if (!p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(p) || Shortcut.IsWindowsFile(p)) continue;
                             if (p.IndexOf(@"\Temp\", StringComparison.OrdinalIgnoreCase) >= 0) continue;
                             list.Add(new[] { p, s.GetValue("InitialTooltip") as string ?? "" });

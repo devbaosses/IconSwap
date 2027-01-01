@@ -22,7 +22,7 @@ namespace IconSwap
             [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string szInfoTitle;
             public uint dwInfoFlags; public Guid guidItem; public IntPtr hBalloonIcon;
         }
-        public const uint NIM_MODIFY = 1, NIF_ICON = 2, NIF_REALTIME = 0x40;
+        public const uint NIM_MODIFY = 1, NIF_ICON = 2, NIF_GUID = 0x20, NIF_REALTIME = 0x40;
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern bool Shell_NotifyIcon(uint msg, ref NOTIFYICONDATA d);
         [DllImport("shell32.dll")] public static extern void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern uint ExtractIconEx(string file, int index, IntPtr[] large, IntPtr[] small, uint n);
@@ -567,7 +567,7 @@ namespace IconSwap
 
     class LiveIcons
     {
-        class Cache { public IntPtr Hwnd; public uint Uid; public DateTime NextProbe; public int Misses; public HashSet<uint> Pids = new HashSet<uint>(); }
+        class Cache { public IntPtr Hwnd; public uint Uid; public Guid Guid; public DateTime NextProbe; public int Misses; public HashSet<uint> Pids = new HashSet<uint>(); }
         readonly Dictionary<string, Cache> cache = new Dictionary<string, Cache>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, IntPtr[]> icons = new Dictionary<string, IntPtr[]>(StringComparer.OrdinalIgnoreCase); // path -> {small, big}
 
@@ -653,10 +653,54 @@ namespace IconSwap
             { "IME", "MSCTFIME UI", "OleMainThreadWndClass", "CicMarshalWndClass", "GDI+ Hook Window Class", "Base_PowerMessageWindow", "crashpad_SessionEndWatcher" };
 
         // NIF_REALTIME does nothing without a balloon; the tray component reads it as "sent by IconSwap"
-        static bool Modify(IntPtr hwnd, uint uid, IntPtr icon)
+        static bool Modify(IntPtr hwnd, uint uid, IntPtr icon, Guid guid = default(Guid))
         {
             var n = new Native.NOTIFYICONDATA { cbSize = Marshal.SizeOf(typeof(Native.NOTIFYICONDATA)), hWnd = hwnd, uID = uid, uFlags = Native.NIF_ICON | Native.NIF_REALTIME, hIcon = icon };
+            if (guid != Guid.Empty) { n.uFlags |= Native.NIF_GUID; n.guidItem = guid; }
             return Native.Shell_NotifyIcon(Native.NIM_MODIFY, ref n);
+        }
+
+        static readonly Dictionary<string, Environment.SpecialFolder> KnownFolders = new Dictionary<string, Environment.SpecialFolder>(StringComparer.OrdinalIgnoreCase) {
+            { "{6D809377-6AF0-444B-8957-A3773F02200E}", Environment.SpecialFolder.ProgramFiles },
+            { "{905E63B6-C1BF-494E-B29C-65B732D3D21A}", Environment.SpecialFolder.ProgramFiles },
+            { "{7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}", Environment.SpecialFolder.ProgramFilesX86 },
+            { "{F38BF404-1D43-42F2-9305-67DE0B28FC23}", Environment.SpecialFolder.Windows },
+            { "{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}", Environment.SpecialFolder.System },
+            { "{D65231B0-B2F1-4857-A4CE-A8E7C6EA7D27}", Environment.SpecialFolder.SystemX86 },
+            { "{F1B32785-6FBA-4FCF-9D55-7B8E7F157091}", Environment.SpecialFolder.LocalApplicationData },
+            { "{3EB685DB-65F9-4CF6-A03A-E3EF65729F3D}", Environment.SpecialFolder.ApplicationData },
+        };
+
+        // NotifyIconSettings paths can start with a known folder GUID
+        public static string TrayPath(string p)
+        {
+            if (string.IsNullOrEmpty(p) || !p.StartsWith("{")) return p;
+            int end = p.IndexOf('}');
+            Environment.SpecialFolder f;
+            if (end < 0 || !KnownFolders.TryGetValue(p.Substring(0, end + 1), out f)) return null;
+            return Environment.GetFolderPath(f) + p.Substring(end + 1);
+        }
+
+        // Icons registered by GUID (Vanguard, Discord): Windows keeps the GUID next to the program's path.
+        // It accepts a change from another process if it comes with one of that program's windows
+        static List<Guid> RegisteredGuids(HashSet<uint> pids)
+        {
+            var guids = new List<Guid>();
+            var paths = new HashSet<string>(pids.Select(p => ProcSpec.ImagePath(p)).Where(p => p != null), StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                using (var root = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\NotifyIconSettings"))
+                    if (root != null)
+                        foreach (var k in root.GetSubKeyNames())
+                            using (var s = root.OpenSubKey(k))
+                            {
+                                Guid g;
+                                var path = s == null ? null : TrayPath(s.GetValue("ExecutablePath") as string);
+                                if (path != null && paths.Contains(path) && Guid.TryParse(s.GetValue("IconGuid") as string ?? "", out g)) guids.Add(g);
+                            }
+            }
+            catch { }
+            return guids;
         }
 
         static readonly uint[] ProbeIds = Enumerable.Range(0, 65).Select(i => (uint)i)
@@ -688,19 +732,22 @@ namespace IconSwap
             if (pids.Count == 0) { cache.Remove(proc); return 0; }
             Cache c;
             if (!cache.TryGetValue(proc, out c)) { c = new Cache(); cache[proc] = c; }
-            if (c.Hwnd != IntPtr.Zero && Native.IsWindow(c.Hwnd) && Modify(c.Hwnd, c.Uid, icon)) { c.Pids = pids; return 1; }
+            if (c.Hwnd != IntPtr.Zero && Native.IsWindow(c.Hwnd) && Modify(c.Hwnd, c.Uid, icon, c.Guid)) { c.Pids = pids; return 1; }
             c.Hwnd = IntPtr.Zero;
             bool newProcess = !pids.SetEquals(c.Pids);
             if (!forceProbe && !newProcess && DateTime.UtcNow < c.NextProbe) return -1;
             c.Pids = pids;
             if (newProcess) c.Misses = 0;
             var registered = RegisteredIds().ToList();
+            var guids = RegisteredGuids(pids);
             foreach (var w in Windows(pids, true))
             {
                 var sb = new StringBuilder(256); Native.GetClassName(w, sb, 256);
                 if (SkipClasses.Contains(sb.ToString())) continue;
+                foreach (var g in guids)
+                    if (Modify(w, 0, icon, g)) { c.Hwnd = w; c.Uid = 0; c.Guid = g; c.Misses = 0; return 1; }
                 foreach (var id in ProbeIds.Concat(registered))
-                    if (Modify(w, id, icon)) { c.Hwnd = w; c.Uid = id; c.Misses = 0; return 1; }
+                    if (Modify(w, id, icon)) { c.Hwnd = w; c.Uid = id; c.Guid = Guid.Empty; c.Misses = 0; return 1; }
             }
             // Back off (15, 30, 60 s, 2 min max) so programs without a tray icon don't keep Explorer busy
             c.NextProbe = DateTime.UtcNow.AddSeconds(newProcess ? 3 : 15 << Math.Min(c.Misses++, 3));

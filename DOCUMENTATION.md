@@ -128,8 +128,9 @@ Two modes:
   (program just opened) and then every 15, 30, 60 s, for 2 min at most (games have no tray icon).
   Once found, it's repeated every 2 s because apps put their icon back (that's why the original shows for a
   moment, e.g. Spotify on mouse hover).
-  It **doesn't work** with icons registered by GUID (`NIF_GUID`: Discord, Vanguard...): Windows requires the
-  same executable to change them.
+  Icons registered by GUID (`NIF_GUID`: Discord, Vanguard...) have no uID: IconSwap reads their `IconGuid` from
+  `NotifyIconSettings` (the entry whose `ExecutablePath` is the program's exe) and sends `NIF_GUID` with one of the
+  program's windows. Windows accepts that from another process; with any other GUID it fails.
   When **restoring** without the component, the tray gets the `.exe` icon (approximate); the exact one comes back when the program is reopened.
 
 ---
@@ -375,3 +376,7 @@ Testing the GUI without showing windows (if someone is playing a game): off-scre
     and on every apply, IconSwap also changes the icon directly with `NIM_MODIFY`, trying the uIDs Windows keeps in `NotifyIconSettings`.
     These messages carry `NIF_REALTIME` (harmless without a balloon) so the component knows they come from IconSwap: on apply it puts
     the custom icon; on restore IconSwap sends the exe's icon and the component swaps in the program's real one if it ever saw it.
+20. **Riot Vanguard's tray icon didn't change on another PC**: there `vgtray` doesn't answer `TaskbarCreated` (after an Explorer
+    restart its icon doesn't come back), so the component never sees its message and can't resend it. Its icon is registered by GUID,
+    so the direct change from item 19 (uIDs only) didn't reach it either. Fix: the direct change also tries the `IconGuid` values
+    Windows keeps in `NotifyIconSettings` for that exe (section 4.4).
