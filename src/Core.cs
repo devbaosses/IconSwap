@@ -22,7 +22,7 @@ namespace IconSwap
             [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string szInfoTitle;
             public uint dwInfoFlags; public Guid guidItem; public IntPtr hBalloonIcon;
         }
-        public const uint NIM_MODIFY = 1, NIF_ICON = 2;
+        public const uint NIM_MODIFY = 1, NIF_ICON = 2, NIF_REALTIME = 0x40;
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern bool Shell_NotifyIcon(uint msg, ref NOTIFYICONDATA d);
         [DllImport("shell32.dll")] public static extern void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern uint ExtractIconEx(string file, int index, IntPtr[] large, IntPtr[] small, uint n);
@@ -652,14 +652,34 @@ namespace IconSwap
         static readonly HashSet<string> SkipClasses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { "IME", "MSCTFIME UI", "OleMainThreadWndClass", "CicMarshalWndClass", "GDI+ Hook Window Class", "Base_PowerMessageWindow", "crashpad_SessionEndWatcher" };
 
+        // NIF_REALTIME does nothing without a balloon; the tray component reads it as "sent by IconSwap"
         static bool Modify(IntPtr hwnd, uint uid, IntPtr icon)
         {
-            var n = new Native.NOTIFYICONDATA { cbSize = Marshal.SizeOf(typeof(Native.NOTIFYICONDATA)), hWnd = hwnd, uID = uid, uFlags = Native.NIF_ICON, hIcon = icon };
+            var n = new Native.NOTIFYICONDATA { cbSize = Marshal.SizeOf(typeof(Native.NOTIFYICONDATA)), hWnd = hwnd, uID = uid, uFlags = Native.NIF_ICON | Native.NIF_REALTIME, hIcon = icon };
             return Native.Shell_NotifyIcon(Native.NIM_MODIFY, ref n);
         }
 
         static readonly uint[] ProbeIds = Enumerable.Range(0, 65).Select(i => (uint)i)
             .Concat(new uint[] { 100, 101, 128, 1000, 1001, 1024, 1025, 2000, 4096, 0x7FFF, 0xFFFF }).ToArray();
+
+        // Windows records the uID of every tray icon it has seen (NVIDIA uses 1051)
+        static IEnumerable<uint> RegisteredIds()
+        {
+            var ids = new HashSet<uint>();
+            try
+            {
+                using (var root = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\NotifyIconSettings"))
+                    if (root != null)
+                        foreach (var k in root.GetSubKeyNames())
+                            using (var s = root.OpenSubKey(k))
+                            {
+                                var v = s == null ? null : s.GetValue("UID");
+                                if (v is int) ids.Add((uint)(int)v);
+                            }
+            }
+            catch { }
+            return ids.Except(ProbeIds);
+        }
 
         // 1 = changed, 0 = not running, -1 = tray icon not found
         public int ApplyTray(string proc, IntPtr icon, bool forceProbe)
@@ -674,11 +694,12 @@ namespace IconSwap
             if (!forceProbe && !newProcess && DateTime.UtcNow < c.NextProbe) return -1;
             c.Pids = pids;
             if (newProcess) c.Misses = 0;
+            var registered = RegisteredIds().ToList();
             foreach (var w in Windows(pids, true))
             {
                 var sb = new StringBuilder(256); Native.GetClassName(w, sb, 256);
                 if (SkipClasses.Contains(sb.ToString())) continue;
-                foreach (var id in ProbeIds)
+                foreach (var id in ProbeIds.Concat(registered))
                     if (Modify(w, id, icon)) { c.Hwnd = w; c.Uid = id; c.Misses = 0; return 1; }
             }
             // Back off (15, 30, 60 s, 2 min max) so programs without a tray icon don't keep Explorer busy

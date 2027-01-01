@@ -371,4 +371,7 @@ Testing the GUI without showing windows (if someone is playing a game): off-scre
     which swaps any copy whose bytes differ from the ones next to `IconSwap.exe`.
 19. **NVIDIA's tray icon didn't change on PCs without the old Windhawk mod**: `IconSwapShell.dll` only replaces icons it sees
     being sent, and it loads a few seconds after the first change, logon or an Explorer restart, when NVIDIA has already sent its icon.
-    Fix: the watcher sends `TaskbarCreated` to every program and a tray refresh each time the component becomes active on a new tray window.
+    `TaskbarCreated` doesn't help there, because NVIDIA doesn't answer it. Fix: each time the component becomes active on a new tray window,
+    and on every apply, IconSwap also changes the icon directly with `NIM_MODIFY`, trying the uIDs Windows keeps in `NotifyIconSettings`.
+    These messages carry `NIF_REALTIME` (harmless without a balloon) so the component knows they come from IconSwap: on apply it puts
+    the custom icon; on restore IconSwap sends the exe's icon and the component swaps in the program's real one if it ever saw it.

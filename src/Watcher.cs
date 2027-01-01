@@ -43,6 +43,11 @@ namespace IconSwap
                             foreach (var a in apps) LiveIcons.Nudge(a.Proc);
                             Thread.Sleep(800);
                             LiveIcons.TrayRefresh();
+                            foreach (var a in apps)
+                            {
+                                var h = live.IconsFor(a.Icon);
+                                if (h != null) live.ApplyTray(a.Proc, h[0], true);
+                            }
                         }
                         if (apps.Count > 0) nudgedTray = tray;
                         bool configChanged = false;

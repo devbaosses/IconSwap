@@ -480,6 +480,14 @@ namespace IconSwap
                 // TaskbarCreated makes the component learn the real message; the refresh resends it with the new icon
                 if (running) { LiveIcons.Nudge(entry.Proc); Thread.Sleep(800); }
                 LiveIcons.TrayRefresh();
+                if (running)
+                {
+                    // For programs that don't answer TaskbarCreated (NVIDIA)
+                    var live = new LiveIcons();
+                    var h = live.IconsFor(stored);
+                    if (h != null) live.ApplyTray(entry.Proc, h[0], true);
+                    live.Forget(stored);
+                }
                 res.Tray = running ? 1 : 0;
                 if (running) Log(Lvl.Ok, "[OK] Tray: icon changed instantly");
                 else Log(Lvl.Info, "[..] " + pretty + ": not open; it will change when it opens.");
@@ -555,7 +563,7 @@ namespace IconSwap
                     Native.SetWindowIcon(w, IntPtr.Zero, IntPtr.Zero);
                 }
                 LiveIcons.RecreateButtons(a.Proc);
-                if (mod || a.Package != null) continue;
+                if (a.Package != null) continue;
                 var exe = ProcSpec.ImagePath(pids.First());
                 var sm = new IntPtr[1];
                 if (exe != null && Native.ExtractIconEx(exe, 0, null, sm, 1) > 0 && sm[0] != IntPtr.Zero)

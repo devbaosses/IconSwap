@@ -19,6 +19,8 @@ const NIM_MODIFY: u32 = 1;
 const NIM_DELETE: u32 = 2;
 const NIF_ICON: u32 = 2;
 const NIF_GUID: u32 = 0x20;
+const NIF_INFO: u32 = 0x10;
+const NIF_REALTIME: u32 = 0x40; // only matters for balloons, so IconSwap uses it to mark its own messages
 
 struct Rule {
     names: Vec<String>, // lowercase, no .exe
@@ -218,9 +220,23 @@ fn replacement(d: &[u8]) -> Option<HICON> {
     let flags = u32_at(d, NID + 12);
     let icon = u32_at(d, NID + 20) as HICON;
 
+    let key = slot_key(d, flags);
+    // From IconSwap, for icons sent before the component loaded: ours on apply, the exe's on restore
+    if message == NIM_MODIFY && flags & (NIF_ICON | NIF_REALTIME | NIF_INFO) == NIF_ICON | NIF_REALTIME && icon != 0 {
+        st.load_config_if_changed(true);
+        let (_, mut w, mut h) = icon_hash(icon);
+        if w <= 0 || h <= 0 { w = unsafe { GetSystemMetrics(49 /*SM_CXSMICON*/) }; h = w; }
+        if let Some((c, _)) = st.rule_for_window(owner).and_then(|r| st.custom_icon(r, w, h)) {
+            if let Some(s) = st.slots.get_mut(&key) { s.replaced = true; }
+            return Some(c);
+        }
+        let s = st.slots.get_mut(&key)?;
+        s.replaced = false;
+        return if s.last_app_icon != 0 { Some(s.last_app_icon) } else { None };
+    }
+
     st.load_config_if_changed(false);
     if st.rules.is_empty() { return None; }
-    let key = slot_key(d, flags);
     if message == NIM_DELETE { st.forget_slot(&key); return None; }
     if (message != NIM_ADD && message != NIM_MODIFY) || flags & NIF_ICON == 0 || icon == 0 { return None; }
 

@@ -54,14 +54,18 @@ fn pixels(icon: HICON) -> Vec<u8> {
 }
 
 fn tray_msg(message: u32, owner: HWND, icon: HICON) -> Vec<u8> {
+    tray_msg_ex(message, owner, icon, 7, 2)
+}
+
+fn tray_msg_ex(message: u32, owner: HWND, icon: HICON, uid: u32, flags: u32) -> Vec<u8> {
     let mut d = vec![0u8; 1484]; // real size on Windows 11
     let mut put = |o: usize, v: u32| d[o..o + 4].copy_from_slice(&v.to_le_bytes());
     put(0, 0x3475_3423);
     put(4, message);
     put(8, 956);
     put(12, owner as u32);
-    put(16, 7); // uID
-    put(20, 2); // NIF_ICON
+    put(16, uid);
+    put(20, flags);
     put(28, icon as u32);
     d
 }
@@ -129,6 +133,15 @@ fn main() {
         SendMessageW(tray, refresh, 0, 0);
         let r = RECEIVED.load(SeqCst);
         check("refresco tras restaurar -> reenvia el icono del programa", r != 0 && pixels(r) == pixels(app));
+
+        let marked = 2 | 0x40; // NIF_ICON | NIF_REALTIME, as IconSwap sends it
+        let r = send(tray, tray_msg_ex(1, tray, state, 7, marked));
+        check("restaurar desde IconSwap con icono conocido -> vuelve el real del programa", pixels(r) == pixels(app));
+        check("restaurar desde IconSwap sin icono conocido -> se deja el que manda", send(tray, tray_msg_ex(1, tray, state, 8, marked)) == state);
+        write(&format!("app|Prueba|{}|{}|keep=1", me, ours_path));
+        let r = send(tray, tray_msg_ex(1, tray, app, 8, marked));
+        check("aplicar desde IconSwap sin icono conocido -> se pone el nuestro", r != app && pixels(r) == pixels(ours));
+        write(&format!("app|Otro|otro_programa|{}|keep=1", ours_path));
 
         send(tray, tray_msg(2, tray, 0)); // NIM_DELETE
         RECEIVED.store(0, SeqCst);
