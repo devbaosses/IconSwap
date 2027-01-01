@@ -1,0 +1,25 @@
+[package]
+name = "iconswap-shell"
+version = "1.0.0"
+edition = "2021"
+
+# Sin dependencias: solo funciones de Windows declaradas a mano (src/win.rs)
+
+[lib]
+name = "IconSwapShell"
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[[bin]]
+name = "IconSwapHost"
+path = "src/host.rs"
+
+[[bin]]
+name = "shelltest"
+path = "src/shelltest.rs"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
