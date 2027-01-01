@@ -53,7 +53,7 @@ Run `build.bat`. It builds:
 - `IconSwap.exe`, `iconswap-cli.exe` and `IconSwapWatcher.exe` with the C# compiler that comes with Windows (.NET Framework 4, C# 5)
 - `IconSwapShell.dll` and `IconSwapHost.exe`, the tray component in `shell/`, with Rust if `cargo` is installed
 
-The full technical docs are in Spanish: [DOCUMENTACION.md](DOCUMENTACION.md).
+The full technical docs are in [DOCUMENTATION.md](DOCUMENTATION.md).
 
 ## Uninstalling
 

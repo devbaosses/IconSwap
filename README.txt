@@ -3,7 +3,7 @@ IconSwap - change the icon of any program in:
 
 Portable: nothing to install, no other programs needed. Works on Windows 10 and 11.
 All the files (.exe and IconSwapShell.dll) must stay together.
-(Full technical documentation, in Spanish: DOCUMENTACION.md)
+(Full technical documentation: DOCUMENTATION.md in the GitHub repo)
 
 FIRST TIME
   - If Windows says "Windows protected your PC": click "More info" -> "Run anyway"
