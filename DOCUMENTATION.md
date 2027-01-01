@@ -369,3 +369,6 @@ Testing the GUI without showing windows (if someone is playing a game): off-scre
 18. **After an update the old background processes kept running**: the copies in `%LOCALAPPDATA%\IconSwap` were only
     replaced when an icon was applied. Fix: the GUI calls `Core.EnsureWatcher` when it opens if there are changed icons,
     which swaps any copy whose bytes differ from the ones next to `IconSwap.exe`.
+19. **NVIDIA's tray icon didn't change on PCs without the old Windhawk mod**: `IconSwapShell.dll` only replaces icons it sees
+    being sent, and it loads a few seconds after the first change, logon or an Explorer restart, when NVIDIA has already sent its icon.
+    Fix: the watcher sends `TaskbarCreated` to every program and a tray refresh each time the component becomes active on a new tray window.

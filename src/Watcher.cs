@@ -22,6 +22,7 @@ namespace IconSwap
                 DateTime stamp = DateTime.MinValue;
                 var apps = new List<AppEntry>();
                 int emptyTicks = 0;
+                IntPtr nudgedTray = IntPtr.Zero;
                 while (true)
                 {
                     try
@@ -35,6 +36,15 @@ namespace IconSwap
                         }
                         if (apps.Count == 0) { if (++emptyTicks > 5) return; } else emptyTicks = 0;
                         bool mod = LiveIcons.TrayModActive();
+                        // The component only replaces icons sent after it loads: ask again after the first change, logon or an Explorer restart
+                        IntPtr tray = mod ? Native.FindWindow("Shell_TrayWnd", null) : IntPtr.Zero;
+                        if (tray != IntPtr.Zero && tray != nudgedTray && apps.Count > 0)
+                        {
+                            foreach (var a in apps) LiveIcons.Nudge(a.Proc);
+                            Thread.Sleep(800);
+                            LiveIcons.TrayRefresh();
+                        }
+                        if (apps.Count > 0) nudgedTray = tray;
                         bool configChanged = false;
                         foreach (var a in apps)
                         {
