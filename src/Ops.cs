@@ -164,7 +164,8 @@ namespace IconSwap
                 string exe = pair[0], tooltip = pair[1];
                 string proc = Path.GetFileNameWithoutExtension(exe);
                 if (covered.Contains(proc) || dirs.Any(d => exe.StartsWith(d, StringComparison.OrdinalIgnoreCase)) || LiveIcons.IsForbidden(proc)) continue;
-                covered.Add(proc);
+                string spec = ProcSpec.TraySpec(proc);
+                foreach (var p in ProcSpec.Items(spec)) covered.Add(p);
                 string name = proc;
                 try
                 {
@@ -173,12 +174,12 @@ namespace IconSwap
                     else if (!string.IsNullOrWhiteSpace(vi.ProductName)) name = vi.ProductName.Trim();
                 }
                 catch { }
-                if (name.Equals(proc, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(tooltip)) name = tooltip.Trim();
+                if ((name.Equals(proc, StringComparison.OrdinalIgnoreCase) || spec != proc) && !string.IsNullOrWhiteSpace(tooltip)) name = tooltip.Trim();
                 if (name.Equals("Vanguard Tray", StringComparison.OrdinalIgnoreCase)) name = "Riot Vanguard";
                 if (result.Any(r => r.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) name += " (" + proc + ")";
-                var m = new Match { Name = Safe(name).Trim(), Proc = proc, TrayExe = exe };
+                var m = new Match { Name = Safe(name).Trim(), Proc = spec, TrayExe = exe };
                 m.Attach(apps.FirstOrDefault(a => a.Name.Equals(m.Name, StringComparison.OrdinalIgnoreCase))
-                         ?? apps.FirstOrDefault(a => a.Links.Count == 0 && string.Equals(a.Proc, proc, StringComparison.OrdinalIgnoreCase)));
+                         ?? apps.FirstOrDefault(a => a.Links.Count == 0 && (string.Equals(a.Proc, proc, StringComparison.OrdinalIgnoreCase) || string.Equals(a.Proc, spec, StringComparison.OrdinalIgnoreCase))));
                 result.Add(m);
             }
             return result.OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ToList();

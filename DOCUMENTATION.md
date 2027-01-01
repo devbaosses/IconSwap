@@ -335,6 +335,8 @@ Testing the GUI without showing windows (if someone is playing a game): off-scre
    `nvcontainer.exe` (NVIDIA App) and `NVDisplay.Container.exe` (driver, in `System32\DriverStore`). Since the latter
    is inside `C:\Windows`, it was hidden from the list and from *Choose process*, and only `nvcontainer` was set up.
    Fix: `DriverStore` no longer counts as "Windows"; recommended spec: `nvcontainer;NVDisplay.Container`.
+   On a new PC the list showed each process as its own tray entry, so changing one left the icon as it was.
+   `ProcSpec.TraySpec` now pairs them into a single "NVIDIA Settings" entry.
 10. **Uninstalled programs showed up** (seen on another Win11 PC): their shortcuts stay in the Start menu or
     desktop. Fix: shortcuts pointing to an `.exe` that no longer exists are skipped (section 4.1).
 11. **It depended on Windhawk** for a proper tray: own component in Rust (section 6). First attempt: with

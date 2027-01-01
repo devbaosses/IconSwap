@@ -20,6 +20,16 @@ namespace IconSwap
         };
         static readonly HashSet<string> Launchers = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "RiotClientServices", "steam", "EpicGamesLauncher", "Battle.net", "Battle.net Launcher", "EADesktop", "Origin", "UbisoftConnect", "upc", "GalaxyClient", "Playnite.DesktopApp" };
+        // Both register the same "NVIDIA Settings" tray icon
+        static readonly Dictionary<string, string> TrayPairs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
+            { "nvcontainer", "nvcontainer;NVDisplay.Container" },
+            { "NVDisplay.Container", "nvcontainer;NVDisplay.Container" },
+        };
+
+        public static string TraySpec(string proc)
+        {
+            string spec; return TrayPairs.TryGetValue(proc, out spec) ? spec : proc;
+        }
 
         public static string Resolve(Shortcut s)
         {
