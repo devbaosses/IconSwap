@@ -1,6 +1,6 @@
 # IconSwap
 
-A small Windows 10/11 tool to change a program's icon in the Start menu, the taskbar, the desktop, the system tray and its open windows. It's portable, so there's nothing to install.
+A small Windows 10/11 tool to change a program's icon in the Start menu, the taskbar, the desktop, the system tray and its open windows. It comes as an installer or as a portable zip.
 
 ![IconSwap demo](docs/demo.gif)
 
@@ -20,12 +20,16 @@ IconSwap never opens or injects into game processes. Windows only get a normal `
 
 ## How to use it
 
-1. Download the zip from Releases and extract it. Keep all the files in the same folder.
-2. Run `IconSwap.exe`. Run it as administrator if you want to change shortcuts in the all-users Start menu.
+1. Download `IconSwap-Setup.exe` from Releases and run it. It installs for your user only, so it doesn't ask for admin rights.
+2. Open IconSwap from the Start menu. Run it as administrator if you want to change shortcuts in the all-users Start menu.
 3. Double-click a program, or drag an `.ico` onto it.
 4. Check the preview and click Apply. Restore puts the original icon back.
 
-The exe isn't signed, so SmartScreen will probably complain. Click More info, then Run anyway.
+To update, run the newer `IconSwap-Setup.exe`. Your changed icons stay as they are.
+
+If you'd rather not install anything, the release also has a portable zip: extract it and run `IconSwap.exe`, keeping all the files in the same folder.
+
+Neither file is signed, so SmartScreen will probably complain. Click More info, then Run anyway.
 
 ## Command line
 
@@ -52,9 +56,12 @@ Run `build.bat`. It builds:
 
 - `IconSwap.exe`, `iconswap-cli.exe` and `IconSwapWatcher.exe` with the C# compiler that comes with Windows (.NET Framework 4, C# 5)
 - `IconSwapShell.dll` and `IconSwapHost.exe`, the tray component in `shell/`, with Rust if `cargo` is installed
+- `dist\IconSwap-Setup.exe` from `installer/IconSwap.iss`, if Inno Setup 6 is installed
 
 The full technical docs are in [DOCUMENTATION.md](DOCUMENTATION.md).
 
 ## Uninstalling
 
-Open the `···` menu and choose "Uninstall everything from this PC" (or run `iconswap-cli uninstall`). Then delete the folder.
+If you installed it, go to Settings > Apps > Installed apps, find IconSwap and click Uninstall. It puts every original icon back before removing the program.
+
+With the portable zip, open the `···` menu and choose "Uninstall everything from this PC" (or run `iconswap-cli uninstall`). Then delete the folder.

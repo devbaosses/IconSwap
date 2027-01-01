@@ -1,6 +1,6 @@
 @echo off
 rem Builds the three C# programs with the compiler that comes with Windows,
-rem then the tray component with Rust if cargo is installed.
+rem then the tray component with Rust and the installer with Inno Setup, if installed.
 setlocal
 cd /d "%~dp0"
 
@@ -28,3 +28,12 @@ cargo build --release --quiet --manifest-path shell\Cargo.toml || exit /b 1
 copy /y shell\target\release\IconSwapShell.dll . >nul
 copy /y shell\target\release\IconSwapHost.exe . >nul
 echo Built IconSwapShell.dll and IconSwapHost.exe
+
+set ISCC=%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe
+if not exist "%ISCC%" set ISCC=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe
+if not exist "%ISCC%" (
+    echo Inno Setup not found, skipping the installer
+    exit /b 0
+)
+"%ISCC%" /Q installer\IconSwap.iss || exit /b 1
+echo Built dist\IconSwap-Setup.exe

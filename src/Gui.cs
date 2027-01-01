@@ -879,6 +879,8 @@ namespace IconSwap
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             using (var g = Graphics.FromHwnd(IntPtr.Zero)) Theme.S = g.DpiX / 96f;
+            // After an update, swap the background processes for the new ones
+            if (Store.Load().Count > 0) new Thread(() => { try { Core.EnsureWatcher(); } catch { } }).Start();
             Application.Run(new MainForm());
         }
     }

@@ -2,5 +2,6 @@
 *.exe
 *.dll
 shell/target/
+dist/
 
 .claude/

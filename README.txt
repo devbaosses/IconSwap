@@ -1,8 +1,9 @@
 IconSwap - change the icon of any program in:
   Start menu, Taskbar, Desktop, System tray (^) and windows.
 
-Portable: nothing to install, no other programs needed. Works on Windows 10 and 11.
-All the files (.exe and IconSwapShell.dll) must stay together.
+Works on Windows 10 and 11, no other programs needed.
+Installed with IconSwap-Setup.exe, or portable from the zip. In the portable version,
+all the files (.exe and IconSwapShell.dll) must stay together.
 (Full technical documentation: DOCUMENTATION.md in the GitHub repo)
 
 FIRST TIME
@@ -45,8 +46,13 @@ ICONS
   Use real .ico files (not a renamed .png). Ideally with sizes 16, 20, 24, 32, 40, 48, 64 and 256 px.
   IconSwap keeps its own copy: you can move or delete the original .ico afterwards.
 
+UPDATING
+  Installed: run the newer IconSwap-Setup.exe. Portable: replace the files in the folder.
+  Your changed icons stay as they are.
+
 TO LEAVE THE PC AS IT WAS
-  ··· menu -> "Uninstall everything from this PC", then delete the IconSwap folder.
+  Installed: Settings -> Apps -> Installed apps -> IconSwap -> Uninstall (it restores every icon first).
+  Portable: ··· menu -> "Uninstall everything from this PC", then delete the IconSwap folder.
 
 ANTI-CHEAT
   IconSwap doesn't open or inject anything into games; it only changes their window icon with a

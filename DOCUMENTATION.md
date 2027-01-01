@@ -23,8 +23,9 @@ See `README.txt` (usage, first run on a PC, limitations) or `README.md`.
 | `IconSwapHost.exe` + `IconSwapShell.dll` | Tray component (Rust, section 6). Copied to `%LOCALAPPDATA%\IconSwap\`; they start with Windows while there are changed icons. |
 | `src\*.cs`, `shell\` + `build.bat` | Source code. `build.bat` compiles the C# with the `csc.exe` that ships with Windows (.NET Framework 4, **C# 5**: don't use `$""`, `?.`, `=>` on properties, `out var`, etc.) and the component with `cargo` if Rust is installed (no external crates). |
 | `README.txt`, `README.md` | Short user guide; `README.md` is the GitHub front page. |
+| `installer\IconSwap.iss` | Inno Setup script. `build.bat` turns it into `dist\IconSwap-Setup.exe` if Inno Setup 6 is installed. It installs per user (`%LOCALAPPDATA%\Programs\IconSwap`, no admin), adds a Start menu shortcut and an entry in Settings > Apps. Its uninstaller first runs `iconswap-cli uninstall` (elevated if that fails, for Store apps) and stops without removing anything if icons couldn't be restored. |
 
-All the `.exe` files and `IconSwapShell.dll` must stay together. Nothing else needs to be installed (not even Windhawk).
+In the portable zip, all the `.exe` files and `IconSwapShell.dll` must stay together. Nothing else needs to be installed (not even Windhawk).
 
 ### Data on each PC (`%LOCALAPPDATA%\IconSwap\`)
 
@@ -365,3 +366,6 @@ Testing the GUI without showing windows (if someone is playing a game): off-scre
 17. **A shortcut copied to the desktop while IconSwap was open didn't change**: the GUI builds the program list when it
     opens and `Core.Apply` used those shortcuts. Fix: `Apply` searches again for shortcuts that run the same thing (`LaunchKey`) and adds them.
     If the copy already had our `.ico`, its original is taken from the shortcut it was copied from (otherwise it would go blank).
+18. **After an update the old background processes kept running**: the copies in `%LOCALAPPDATA%\IconSwap` were only
+    replaced when an icon was applied. Fix: the GUI calls `Core.EnsureWatcher` when it opens if there are changed icons,
+    which swaps any copy whose bytes differ from the ones next to `IconSwap.exe`.
