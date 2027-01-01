@@ -35,7 +35,7 @@ namespace IconSwap
                 if (Package != null && Links.Count == 0) return "Store app";
                 var p = Links.Select(l => Core.Place(l.Path)).Distinct().ToList();
                 var order = new[] { "Start menu", "Taskbar", "Desktop" };
-                return string.Join("  ·  ", order.Where(p.Contains).Select(x => x == "Start menu" ? "Start" : x == "Taskbar" ? "Taskbar" : x));
+                return string.Join(", ", order.Where(p.Contains).Select(x => x == "Start menu" ? "Start" : x == "Taskbar" ? "Taskbar" : x));
             }
         }
 
@@ -634,7 +634,7 @@ namespace IconSwap
             if (Store.Load().Count > 0) Restore(null);
             if (Store.Load().Count > 0)
             {
-                Log(Lvl.Err, "[X]  Not uninstalled: open IconSwap as administrator and try again.");
+                Log(Lvl.Err, "[X]  Stopped: some icons couldn't be restored. Open IconSwap as administrator and try again.");
                 return false;
             }
             StopBackground();

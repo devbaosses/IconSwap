@@ -64,4 +64,4 @@ The full technical docs are in [DOCUMENTATION.md](DOCUMENTATION.md).
 
 If you installed it, go to Settings > Apps > Installed apps, find IconSwap and click Uninstall. It puts every original icon back before removing the program.
 
-With the portable zip, open the `···` menu and choose "Uninstall everything from this PC" (or run `iconswap-cli uninstall`). Then delete the folder.
+With the portable zip, open the `···` menu and choose "Undo all changes" (or run `iconswap-cli uninstall`). Then delete the folder.

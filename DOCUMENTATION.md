@@ -180,7 +180,7 @@ They have no shortcut: they live in `shell:AppsFolder` with a package AppUserMod
     with no icons; the user's Start menu folder isn't even in the file index.)
   - **Restoring needs administrator**: when the shortcut is deleted, the app disappears from search (the original too)
     until the `WSearch` service is restarted (`net stop/start`). Without rights, Restore warns and leaves that app alone, and
-    *Uninstall everything* stops without deleting data.
+    *Undo all changes* stops without deleting data.
 - **Start, apps without an alias**: IconSwap creates a shortcut to `explorer.exe shell:AppsFolder\<ID>`, with our icon and the ID
   `IconSwap.<package ID with . instead of !>` (flag `own`; deleted on restore).
   Start shows **two entries** with the same name (the package's can't be touched): ours is the one with the
@@ -256,7 +256,7 @@ or when Explorer restarts (Windows sends `TaskbarCreated` to everyone).
 - Testing without touching Explorer: `shell\target\release\shelltest.exe <a.ico> <b.ico>` creates a fake tray in its
   own process and sends it 1484-byte messages like Windows does (replace, states, refresh, delete).
 - Checking that it's loaded: `tasklist /m IconSwapShell.dll` (should list `explorer.exe`).
-- *Uninstall everything* deletes the old Windhawk mod (`local@iconswap-tray`) (as administrator: HKLM key).
+- *Undo all changes* deletes the old Windhawk mod (`local@iconswap-tray`) (as administrator: HKLM key).
 
 ### 6.3 Dynamic states (`keep=1`)
 For each tray "slot" (`hWnd+uID` or GUID) the component remembers the pixel hash of the **first icon the
@@ -288,7 +288,7 @@ until the app restarts (or Explorer restarts). With `keep=0` it always replaces.
 | A program updated and lost its icon | It recreated its shortcut: apply again. |
 | The background processes aren't running | `IconSwapWatcher.lnk` and `IconSwapHost.lnk` must exist in shell:startup. They're created when applying. `iconswap-cli list` says whether the watcher is running. |
 | Microsoft Store doesn't change on the taskbar | It's UWP: not possible (section 5.1). |
-| I want the PC back as it was | ··· menu → *Uninstall everything* (or `iconswap-cli uninstall`); then delete the folder. |
+| I want the PC back as it was | ··· menu → *Undo all changes* (or `iconswap-cli uninstall`); then delete the folder. |
 
 Manual uninstall (if IconSwap can't be opened):
 1. Restore shortcuts from `%LOCALAPPDATA%\IconSwap\backup\` (original copies). Delete the shortcuts flagged `own`.
